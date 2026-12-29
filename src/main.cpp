@@ -13,6 +13,7 @@
 #include "ModMenuPopup.hpp"
 #include "ModState.hpp"
 #include "ReplayBot.hpp"
+#include "PhysicsHUD.hpp"
 
 #include <fmt/format.h>
 #include <array>
@@ -61,7 +62,7 @@ namespace {
     }
 
     CCNode* createSharpButtonNode() {
-        float boxSize = 28.f;
+        constexpr float boxSize = 28.f;
 
         auto accent = ModState::getAccentColor();
         auto alpha = ModState::getPanelAlpha();
@@ -75,7 +76,7 @@ namespace {
         box->ignoreAnchorPointForPosition(false);
         box->setAnchorPoint({0.5f, 0.5f});
 
-        float t = 1.0f;
+        constexpr float t = 1.f;
 
         auto top = CCLayerColor::create(
             {accent.r, accent.g, accent.b, 200},
@@ -169,7 +170,6 @@ namespace {
         );
 
         auto menu = CCMenu::create();
-
         menu->setID(fullMenuId);
 
         float halfSize = 14.f * ModState::getButtonScale();
@@ -201,10 +201,10 @@ void refreshCornerButtons() {
     };
 
     constexpr std::array<Entry, 4> entries = {{
-        {"corner-menu-main",         "show-in-main-menu"},
-        {"corner-menu-pause",        "show-in-pause-menu"},
+        {"corner-menu-main", "show-in-main-menu"},
+        {"corner-menu-pause", "show-in-pause-menu"},
         {"corner-menu-editor-pause", "show-in-editor-pause"},
-        {"corner-menu-level-info",   "show-in-level-info"}
+        {"corner-menu-level-info", "show-in-level-info"}
     }};
 
     for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
@@ -305,6 +305,30 @@ class $modify(CMMLevelInfoLayer, LevelInfoLayer) {
 // Gameplay
 
 class $modify(CMMPlayLayer, PlayLayer) {
+
+    bool init(
+        GJGameLevel* level,
+        bool useReplay,
+        bool dontCreateObjects
+    ) {
+        if (!PlayLayer::init(level, useReplay, dontCreateObjects))
+            return false;
+
+        auto hud = PhysicsHUD::create();
+
+        if (hud) {
+            hud->setID(
+                fmt::format(
+                    "{}/physics-hud",
+                    Mod::get()->getID()
+                )
+            );
+
+            this->addChild(hud, 200);
+        }
+
+        return true;
+    }
 
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
         if (
@@ -447,6 +471,20 @@ class $modify(CMMScheduler, CCScheduler) {
                 ? mult
                 : 1.0f
         );
+
+        // Update Physics HUD before the scheduler processes the frame.
+        if (auto pl = PlayLayer::get()) {
+            auto hudId = fmt::format(
+                "{}/physics-hud",
+                Mod::get()->getID()
+            );
+
+            if (auto hud = static_cast<PhysicsHUD*>(
+                pl->getChildByID(hudId)
+            )) {
+                hud->refreshFromPlayLayer(pl);
+            }
+        }
 
         CCScheduler::update(dt);
     }
