@@ -136,21 +136,15 @@ void ModMenuPopup::rebuildTabContent() {
         this->addToggleRow(menu, rightX, topRowY, "Safe Mode", ModState::safeMode(), menu_selector(ModMenuPopup::onToggleSafeMode));
 
         this->addToggleRow(menu, leftX, topRowY - 38.f, "Speedhack", ModState::speedhack(), menu_selector(ModMenuPopup::onToggleSpeedhack));
+        this->addToggleRow(menu, rightX, topRowY - 38.f, "Audio Sync", ModState::speedhackAudio(), menu_selector(ModMenuPopup::onToggleSpeedhackAudio));
 
         m_speedLabel = CCLabelBMFont::create(
             fmt::format("Speed: {:.2f}x", ModState::getSpeedMultiplier()).c_str(),
             "goldFont.fnt"
         );
         m_speedLabel->setScale(0.55f);
-        m_speedLabel->setAnchorPoint({0.f, 0.5f});
-        m_speedLabel->setPosition({rightX - 10.f, topRowY - 38.f});
+        m_speedLabel->setPosition({m_size.width / 2.f, topRowY - 72.f});
         m_contentNode->addChild(m_speedLabel);
-
-        auto hint = CCLabelBMFont::create("Speed Presets", "chatFont.fnt");
-        hint->setScale(0.75f);
-        hint->setColor({200, 200, 200});
-        hint->setPosition({m_size.width / 2.f, topRowY - 72.f});
-        m_contentNode->addChild(hint);
 
         constexpr std::array<float, 5> presets = {0.5f, 0.75f, 1.25f, 1.5f, 2.0f};
         float startX = m_size.width / 2.f - 120.f;
@@ -226,6 +220,11 @@ void ModMenuPopup::onToggleSafeMode(CCObject* sender) {
 void ModMenuPopup::onToggleSpeedhack(CCObject* sender) {
     auto toggler = static_cast<CCMenuItemToggler*>(sender);
     ModState::setBool("speedhack", !toggler->isToggled());
+}
+
+void ModMenuPopup::onToggleSpeedhackAudio(CCObject* sender) {
+    auto toggler = static_cast<CCMenuItemToggler*>(sender);
+    ModState::setBool("speedhack-audio", !toggler->isToggled());
 }
 
 void ModMenuPopup::onSetSpeedPreset(CCObject* sender) {
