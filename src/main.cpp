@@ -26,6 +26,20 @@ namespace {
     };
 
     MenuLauncher g_launcher;
+    float g_lastAudioPitch = 1.0f;
+
+    void setAudioPitch(float pitch) {
+        if (g_lastAudioPitch == pitch) return;
+
+        auto audio = FMODAudioEngine::sharedEngine();
+        if (!audio || !audio->m_system) return;
+
+        FMOD::ChannelGroup* masterGroup = nullptr;
+        if (audio->m_system->getMasterChannelGroup(&masterGroup) == FMOD_OK && masterGroup) {
+            masterGroup->setPitch(pitch);
+            g_lastAudioPitch = pitch;
+        }
+    }
 
     void addCornerButton(CCLayer* layer, char const* idSuffix, CCPoint position, float scale = 0.62f) {
         if (!layer) return;
@@ -139,9 +153,15 @@ class $modify(CMMGameManager, GameManager) {
 
 class $modify(CMMScheduler, CCScheduler) {
     void update(float dt) {
-        if (ModState::speedhack() && PlayLayer::get()) {
-            dt *= ModState::getSpeedMultiplier();
+        bool inLevel = PlayLayer::get() != nullptr;
+        bool speedActive = ModState::speedhack() && inLevel;
+        float mult = speedActive ? ModState::getSpeedMultiplier() : 1.0f;
+
+        if (speedActive) {
+            dt *= mult;
         }
+
+        setAudioPitch((speedActive && ModState::speedhackAudio()) ? mult : 1.0f);
         CCScheduler::update(dt);
     }
 };
