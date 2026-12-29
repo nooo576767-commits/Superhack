@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <Geode/Geode.hpp>
@@ -18,29 +19,62 @@ protected:
     };
 
     Tab m_currentTab = Tab::Player;
+
     CCLayerColor* m_bgPanel = nullptr;
     CCLayerColor* m_headerBar = nullptr;
+
     CCNode* m_borderNode = nullptr;
     CCNode* m_tabBarNode = nullptr;
     CCNode* m_contentNode = nullptr;
+
     CCLabelBMFont* m_speedLabel = nullptr;
     CCLabelBMFont* m_replayStatusLabel = nullptr;
 
     bool init() override;
+
     void rebuildFrame();
     void rebuildTabs();
     void rebuildContent();
     void switchTab(Tab tab);
 
-    void addHairlineBorder(CCNode* parent, float x, float y, float w, float h, ccColor3B color, GLubyte alpha);
-    void addSharpToggle(CCMenu* menu, float x, float y, char const* label, bool value, SEL_MenuHandler cb);
-    void addSharpButton(CCMenu* menu, float x, float y, float w, float h, char const* label, bool active, SEL_MenuHandler cb, int tag = 0);
+    void addHairlineBorder(
+        CCNode* parent,
+        float x,
+        float y,
+        float w,
+        float h,
+        ccColor3B color,
+        GLubyte alpha
+    );
+
+    void addSharpToggle(
+        CCMenu* menu,
+        float x,
+        float y,
+        char const* label,
+        bool value,
+        SEL_MenuHandler cb
+    );
+
+    void addSharpButton(
+        CCMenu* menu,
+        float x,
+        float y,
+        float w,
+        float h,
+        char const* label,
+        bool active,
+        SEL_MenuHandler cb,
+        int tag = 0
+    );
 
     // Navigation & close
+
     void onTabSelect(CCObject* sender);
     void onCloseCustom(CCObject* sender);
 
     // Player tab
+
     void onToggleNoclip(CCObject* sender);
     void onToggleSafeMode(CCObject* sender);
     void onToggleSpeedhack(CCObject* sender);
@@ -48,6 +82,7 @@ protected:
     void onSetSpeedPreset(CCObject* sender);
 
     // Replay tab
+
     void onSetReplayMode(CCObject* sender);
     void onToggleCheckpointSync(CCObject* sender);
     void onReplaySave(CCObject* sender);
@@ -55,10 +90,14 @@ protected:
     void onReplayClear(CCObject* sender);
 
     // Icons tab
+
     void onToggleUnlockIcons(CCObject* sender);
     void onToggleUnlockColors(CCObject* sender);
+    void onTogglePhysicsDisplay(CCObject* sender);
+    void onToggleDualInspector(CCObject* sender);
 
     // Settings tab
+
     void onSelectAccent(CCObject* sender);
     void onChangeOpacity(CCObject* sender);
     void onChangeBtnScale(CCObject* sender);
