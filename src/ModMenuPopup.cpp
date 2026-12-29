@@ -1,5 +1,6 @@
 #include "ModMenuPopup.hpp"
 #include "ModState.hpp"
+#include "ReplayBot.hpp"
 
 #include <array>
 #include <fmt/format.h>
@@ -15,139 +16,265 @@ ModMenuPopup* ModMenuPopup::create() {
 }
 
 bool ModMenuPopup::init() {
-    if (!Popup::init(380.f, 250.f)) {
+    if (!Popup::init(420.f, 268.f)) {
         return false;
     }
 
-    this->setTitle("Superhack");
+    // Hide vanilla rounded GD frame & default close button
+    if (m_bgSprite) m_bgSprite->setVisible(false);
+    if (m_closeBtn) m_closeBtn->setVisible(false);
+    this->setOpacity(110);
 
-    // Background panel inside the popup for the active tab
-    auto panel = CCScale9Sprite::create("square02b_001.png");
-    panel->setColor({0, 0, 0});
-    panel->setOpacity(75);
-    panel->setContentSize({344.f, 168.f});
-    panel->setPosition({m_size.width / 2.f, m_size.height / 2.f - 20.f});
-    m_mainLayer->addChild(panel);
+    m_borderNode = CCNode::create();
+    m_mainLayer->addChild(m_borderNode, 5);
 
-    // Tab buttons row
-    auto tabMenu = CCMenu::create();
-    tabMenu->setPosition({m_size.width / 2.f, m_size.height - 56.f});
-    m_mainLayer->addChild(tabMenu);
-
-    auto makeTabSprite = [](char const* text, bool active) {
-        auto spr = ButtonSprite::create(
-            text,
-            110,
-            true,
-            "bigFont.fnt",
-            active ? "GJ_button_01.png" : "GJ_button_04.png",
-            26.f,
-            0.6f
-        );
-        return spr;
-    };
-
-    m_playerTabBtn = CCMenuItemSpriteExtra::create(
-        makeTabSprite("Player", true),
-        this,
-        menu_selector(ModMenuPopup::onTabPlayer)
-    );
-    m_playerTabBtn->setPosition({-68.f, 0.f});
-    tabMenu->addChild(m_playerTabBtn);
-
-    m_uiTabBtn = CCMenuItemSpriteExtra::create(
-        makeTabSprite("Icons & UI", false),
-        this,
-        menu_selector(ModMenuPopup::onTabUI)
-    );
-    m_uiTabBtn->setPosition({68.f, 0.f});
-    tabMenu->addChild(m_uiTabBtn);
+    m_tabBarNode = CCNode::create();
+    m_mainLayer->addChild(m_tabBarNode, 6);
 
     m_contentNode = CCNode::create();
     m_contentNode->setContentSize(m_size);
-    m_contentNode->setPosition({0.f, 0.f});
-    m_mainLayer->addChild(m_contentNode);
+    m_mainLayer->addChild(m_contentNode, 6);
 
-    this->switchTab(Tab::Player);
+    this->rebuildFrame();
+    this->rebuildTabs();
+    this->rebuildContent();
     return true;
+}
+
+void ModMenuPopup::addHairlineBorder(CCNode* parent, float x, float y, float w, float h, ccColor3B color, GLubyte alpha) {
+    float t = 1.0f;
+    auto top = CCLayerColor::create({color.r, color.g, color.b, alpha}, w, t);
+    top->setPosition({x, y + h - t});
+    parent->addChild(top);
+
+    auto bot = CCLayerColor::create({color.r, color.g, color.b, alpha}, w, t);
+    bot->setPosition({x, y});
+    parent->addChild(bot);
+
+    auto left = CCLayerColor::create({color.r, color.g, color.b, alpha}, t, h);
+    left->setPosition({x, y});
+    parent->addChild(left);
+
+    auto right = CCLayerColor::create({color.r, color.g, color.b, alpha}, t, h);
+    right->setPosition({x + w - t, y});
+    parent->addChild(right);
+}
+
+void ModMenuPopup::rebuildFrame() {
+    if (m_bgPanel) { m_bgPanel->removeFromParent(); m_bgPanel = nullptr; }
+    if (m_headerBar) { m_headerBar->removeFromParent(); m_headerBar = nullptr; }
+    m_borderNode->removeAllChildren();
+
+    auto accent = ModState::getAccentColor();
+    auto alpha = ModState::getPanelAlpha();
+    GLubyte headerAlpha = static_cast<GLubyte>(std::min(255, static_cast<int>(alpha) + 25));
+
+    // Main translucent gray sharp panel
+    m_bgPanel = CCLayerColor::create({34, 36, 40, alpha}, m_size.width, m_size.height);
+    m_bgPanel->setPosition({0.f, 0.f});
+    m_mainLayer->addChild(m_bgPanel, 0);
+
+    // Slim header strip
+    float headerH = 28.f;
+    m_headerBar = CCLayerColor::create({22, 24, 27, headerAlpha}, m_size.width, headerH);
+    m_headerBar->setPosition({0.f, m_size.height - headerH});
+    m_mainLayer->addChild(m_headerBar, 1);
+
+    // Thin outer border + divider under header
+    this->addHairlineBorder(m_borderNode, 0.f, 0.f, m_size.width, m_size.height, accent, 145);
+
+    auto headerLine = CCLayerColor::create({accent.r, accent.g, accent.b, 95}, m_size.width, 1.f);
+    headerLine->setPosition({0.f, m_size.height - headerH});
+    m_borderNode->addChild(headerLine);
+
+    auto title = CCLabelBMFont::create("SUPERHACK", "bigFont.fnt");
+    title->setScale(0.46f);
+    title->setAnchorPoint({0.f, 0.5f});
+    title->setColor({235, 238, 242});
+    title->setPosition({12.f, m_size.height - headerH / 2.f});
+    m_borderNode->addChild(title);
+
+    auto ver = CCLabelBMFont::create("v1.1", "chatFont.fnt");
+    ver->setScale(0.62f);
+    ver->setAnchorPoint({0.f, 0.5f});
+    ver->setColor(accent);
+    ver->setPosition({102.f, m_size.height - headerH / 2.f - 0.5f});
+    m_borderNode->addChild(ver);
+
+    // Minimal sharp X button
+    auto closeMenu = CCMenu::create();
+    closeMenu->setPosition({0.f, 0.f});
+    m_borderNode->addChild(closeMenu);
+
+    auto closeBox = CCLayerColor::create({60, 62, 68, 130}, 28.f, headerH);
+    closeBox->ignoreAnchorPointForPosition(false);
+    closeBox->setAnchorPoint({0.5f, 0.5f});
+
+    auto xLabel = CCLabelBMFont::create("X", "bigFont.fnt");
+    xLabel->setScale(0.4f);
+    xLabel->setColor({230, 230, 230});
+    xLabel->setPosition({14.f, headerH / 2.f});
+    closeBox->addChild(xLabel);
+
+    auto closeBtn = CCMenuItemSpriteExtra::create(
+        closeBox,
+        this,
+        menu_selector(ModMenuPopup::onCloseCustom)
+    );
+    closeBtn->setPosition({m_size.width - 14.f, m_size.height - headerH / 2.f});
+    closeMenu->addChild(closeBtn);
+}
+
+void ModMenuPopup::rebuildTabs() {
+    m_tabBarNode->removeAllChildren();
+
+    auto accent = ModState::getAccentColor();
+    float barY = m_size.height - 56.f;
+    float barH = 26.f;
+
+    auto tabBg = CCLayerColor::create({26, 28, 31, static_cast<GLubyte>(std::min(255, static_cast<int>(ModState::getPanelAlpha()) + 10))}, m_size.width - 2.f, barH);
+    tabBg->setPosition({1.f, barY});
+    m_tabBarNode->addChild(tabBg);
+
+    auto line = CCLayerColor::create({120, 125, 132, 70}, m_size.width, 1.f);
+    line->setPosition({0.f, barY});
+    m_tabBarNode->addChild(line);
+
+    auto menu = CCMenu::create();
+    menu->setPosition({0.f, 0.f});
+    m_tabBarNode->addChild(menu);
+
+    constexpr std::array<char const*, 4> names = {"PLAYER", "REPLAY", "ICONS", "SETTINGS"};
+    float tabW = m_size.width / static_cast<float>(names.size());
+
+    for (size_t i = 0; i < names.size(); ++i) {
+        bool active = (static_cast<int>(m_currentTab) == static_cast<int>(i));
+
+        auto holder = CCLayerColor::create(
+            active ? ccColor4B{56, 60, 66, 170} : ccColor4B{0, 0, 0, 0},
+            tabW - 1.f,
+            barH - 1.f
+        );
+        holder->ignoreAnchorPointForPosition(false);
+        holder->setAnchorPoint({0.5f, 0.5f});
+
+        auto lbl = CCLabelBMFont::create(names[i], "bigFont.fnt");
+        lbl->setScale(0.36f);
+        lbl->setColor(active ? ccColor3B{245, 245, 248} : ccColor3B{165, 170, 178});
+        lbl->setPosition({(tabW - 1.f) / 2.f, barH / 2.f});
+        holder->addChild(lbl);
+
+        if (active) {
+            auto underline = CCLayerColor::create({accent.r, accent.g, accent.b, 255}, tabW - 1.f, 2.f);
+            underline->setPosition({0.f, 0.f});
+            holder->addChild(underline);
+        }
+
+        auto btn = CCMenuItemSpriteExtra::create(
+            holder,
+            this,
+            menu_selector(ModMenuPopup::onTabSelect)
+        );
+        btn->setTag(static_cast<int>(i));
+        btn->setPosition({tabW * (static_cast<float>(i) + 0.5f), barY + barH / 2.f});
+        menu->addChild(btn);
+    }
+}
+
+void ModMenuPopup::addSharpToggle(CCMenu* menu, float x, float y, char const* label, bool value, SEL_MenuHandler cb) {
+    auto accent = ModState::getAccentColor();
+    float boxSize = 16.f;
+
+    auto box = CCLayerColor::create({20, 22, 25, 210}, boxSize, boxSize);
+    box->ignoreAnchorPointForPosition(false);
+    box->setAnchorPoint({0.5f, 0.5f});
+
+    this->addHairlineBorder(box, 0.f, 0.f, boxSize, boxSize, value ? accent : ccColor3B{120, 125, 132}, value ? 235 : 140);
+
+    if (value) {
+        auto fill = CCLayerColor::create({accent.r, accent.g, accent.b, 235}, boxSize - 6.f, boxSize - 6.f);
+        fill->setPosition({3.f, 3.f});
+        box->addChild(fill);
+    }
+
+    auto item = CCMenuItemSpriteExtra::create(box, this, cb);
+    item->setPosition({x, y});
+    menu->addChild(item);
+
+    auto text = CCLabelBMFont::create(label, "bigFont.fnt");
+    text->setScale(0.36f);
+    text->setAnchorPoint({0.f, 0.5f});
+    text->setColor(value ? ccColor3B{240, 242, 245} : ccColor3B{185, 190, 198});
+    text->setPosition({x + 15.f, y});
+    m_contentNode->addChild(text);
+}
+
+void ModMenuPopup::addSharpButton(CCMenu* menu, float x, float y, float w, float h, char const* label, bool active, SEL_MenuHandler cb, int tag) {
+    auto accent = ModState::getAccentColor();
+
+    auto bg = CCLayerColor::create(
+        active ? ccColor4B{accent.r, accent.g, accent.b, 95} : ccColor4B{52, 55, 62, 165},
+        w,
+        h
+    );
+    bg->ignoreAnchorPointForPosition(false);
+    bg->setAnchorPoint({0.5f, 0.5f});
+
+    this->addHairlineBorder(bg, 0.f, 0.f, w, h, active ? accent : ccColor3B{130, 135, 142}, active ? 240 : 120);
+
+    auto lbl = CCLabelBMFont::create(label, "bigFont.fnt");
+    lbl->setScale(0.32f);
+    lbl->setColor(active ? ccColor3B{250, 252, 255} : ccColor3B{205, 210, 218});
+    lbl->setPosition({w / 2.f, h / 2.f});
+    bg->addChild(lbl);
+
+    auto btn = CCMenuItemSpriteExtra::create(bg, this, cb);
+    btn->setTag(tag);
+    btn->setPosition({x, y});
+    menu->addChild(btn);
 }
 
 void ModMenuPopup::switchTab(Tab tab) {
     m_currentTab = tab;
-
-    auto updateTabVisual = [](CCMenuItemSpriteExtra* btn, char const* text, bool active) {
-        if (!btn) return;
-        auto spr = ButtonSprite::create(
-            text,
-            110,
-            true,
-            "bigFont.fnt",
-            active ? "GJ_button_01.png" : "GJ_button_04.png",
-            26.f,
-            0.6f
-        );
-        btn->setNormalImage(spr);
-    };
-
-    updateTabVisual(m_playerTabBtn, "Player", tab == Tab::Player);
-    updateTabVisual(m_uiTabBtn, "Icons & UI", tab == Tab::VisualsAndUI);
-
-    this->rebuildTabContent();
+    this->rebuildTabs();
+    this->rebuildContent();
 }
 
-void ModMenuPopup::addToggleRow(
-    CCMenu* menu,
-    float x,
-    float y,
-    char const* label,
-    bool initialState,
-    SEL_MenuHandler callback
-) {
-    auto toggler = CCMenuItemToggler::createWithStandardSprites(
-        this,
-        callback,
-        0.72f
-    );
-    toggler->toggle(initialState);
-    toggler->setPosition({x, y});
-    menu->addChild(toggler);
-
-    auto text = CCLabelBMFont::create(label, "bigFont.fnt");
-    text->setScale(0.42f);
-    text->setAnchorPoint({0.f, 0.5f});
-    text->setPosition({x + 20.f, y});
-    m_contentNode->addChild(text);
-}
-
-void ModMenuPopup::rebuildTabContent() {
+void ModMenuPopup::rebuildContent() {
     m_contentNode->removeAllChildren();
     m_speedLabel = nullptr;
+    m_replayStatusLabel = nullptr;
 
     auto menu = CCMenu::create();
     menu->setPosition({0.f, 0.f});
     m_contentNode->addChild(menu);
 
-    float leftX = 48.f;
-    float rightX = 205.f;
-    float topRowY = 160.f;
+    float leftX = 36.f;
+    float rightX = 224.f;
+    float row1 = 182.f;
 
     if (m_currentTab == Tab::Player) {
-        this->addToggleRow(menu, leftX, topRowY, "Noclip", ModState::noclip(), menu_selector(ModMenuPopup::onToggleNoclip));
-        this->addToggleRow(menu, rightX, topRowY, "Safe Mode", ModState::safeMode(), menu_selector(ModMenuPopup::onToggleSafeMode));
+        this->addSharpToggle(menu, leftX,  row1,        "Noclip",     ModState::noclip(),         menu_selector(ModMenuPopup::onToggleNoclip));
+        this->addSharpToggle(menu, rightX, row1,        "Safe Mode",  ModState::safeMode(),       menu_selector(ModMenuPopup::onToggleSafeMode));
+        this->addSharpToggle(menu, leftX,  row1 - 36.f, "Speedhack",  ModState::speedhack(),      menu_selector(ModMenuPopup::onToggleSpeedhack));
+        this->addSharpToggle(menu, rightX, row1 - 36.f, "Audio Sync", ModState::speedhackAudio(), menu_selector(ModMenuPopup::onToggleSpeedhackAudio));
 
-        this->addToggleRow(menu, leftX, topRowY - 38.f, "Speedhack", ModState::speedhack(), menu_selector(ModMenuPopup::onToggleSpeedhack));
-        this->addToggleRow(menu, rightX, topRowY - 38.f, "Audio Sync", ModState::speedhackAudio(), menu_selector(ModMenuPopup::onToggleSpeedhackAudio));
+        auto div = CCLayerColor::create({140, 145, 152, 60}, m_size.width - 40.f, 1.f);
+        div->setPosition({20.f, row1 - 64.f});
+        m_contentNode->addChild(div);
 
         m_speedLabel = CCLabelBMFont::create(
-            fmt::format("Speed: {:.2f}x", ModState::getSpeedMultiplier()).c_str(),
-            "goldFont.fnt"
+            fmt::format("SPEED: {:.2f}x", ModState::getSpeedMultiplier()).c_str(),
+            "bigFont.fnt"
         );
-        m_speedLabel->setScale(0.55f);
-        m_speedLabel->setPosition({m_size.width / 2.f, topRowY - 72.f});
+        m_speedLabel->setScale(0.36f);
+        m_speedLabel->setColor(ModState::getAccentColor());
+        m_speedLabel->setPosition({m_size.width / 2.f, row1 - 86.f});
         m_contentNode->addChild(m_speedLabel);
 
         constexpr std::array<float, 5> presets = {0.5f, 0.75f, 1.25f, 1.5f, 2.0f};
-        float startX = m_size.width / 2.f - 120.f;
+        float startX = m_size.width / 2.f - 140.f;
+        float curSpeed = ModState::getSpeedMultiplier();
         for (size_t i = 0; i < presets.size(); ++i) {
             float speed = presets[i];
             auto label = fmt::format("{:.2f}x", speed);
@@ -156,111 +283,243 @@ void ModMenuPopup::rebuildTabContent() {
                 label.pop_back();
                 label.push_back('x');
             }
-            auto spr = ButtonSprite::create(label.c_str(), 44, true, "bigFont.fnt", "GJ_button_05.png", 24.f, 0.45f);
-            auto btn = CCMenuItemSpriteExtra::create(
-                spr,
-                this,
-                menu_selector(ModMenuPopup::onSetSpeedPreset)
+            bool isSel = (std::abs(curSpeed - speed) < 0.01f);
+            this->addSharpButton(
+                menu,
+                startX + static_cast<float>(i) * 70.f,
+                row1 - 122.f,
+                60.f,
+                26.f,
+                label.c_str(),
+                isSel,
+                menu_selector(ModMenuPopup::onSetSpeedPreset),
+                static_cast<int>(speed * 100.f)
             );
-            btn->setTag(static_cast<int>(speed * 100.f));
-            btn->setPosition({startX + static_cast<float>(i) * 60.f, topRowY - 102.f});
+        }
+    } else if (m_currentTab == Tab::Replay) {
+        auto mode = ReplayBot::getMode();
+        this->addSharpButton(menu, 80.f,  row1, 108.f, 28.f, "OFF",    mode == ReplayBot::Mode::Off,    menu_selector(ModMenuPopup::onSetReplayMode), 0);
+        this->addSharpButton(menu, 210.f, row1, 108.f, 28.f, "RECORD", mode == ReplayBot::Mode::Record, menu_selector(ModMenuPopup::onSetReplayMode), 1);
+        this->addSharpButton(menu, 340.f, row1, 108.f, 28.f, "PLAY",   mode == ReplayBot::Mode::Play,   menu_selector(ModMenuPopup::onSetReplayMode), 2);
+
+        this->addSharpToggle(
+            menu, leftX, row1 - 44.f,
+            "Practice Checkpoint Sync",
+            ReplayBot::isCheckpointSyncEnabled(),
+            menu_selector(ModMenuPopup::onToggleCheckpointSync)
+        );
+
+        m_replayStatusLabel = CCLabelBMFont::create(ReplayBot::getStatusText().c_str(), "chatFont.fnt");
+        m_replayStatusLabel->setScale(0.82f);
+        m_replayStatusLabel->setColor(ModState::getAccentColor());
+        m_replayStatusLabel->setPosition({m_size.width / 2.f, row1 - 78.f});
+        m_contentNode->addChild(m_replayStatusLabel);
+
+        this->addSharpButton(menu, 90.f,  row1 - 118.f, 96.f, 26.f, "SAVE",  false, menu_selector(ModMenuPopup::onReplaySave));
+        this->addSharpButton(menu, 210.f, row1 - 118.f, 96.f, 26.f, "LOAD",  false, menu_selector(ModMenuPopup::onReplayLoad));
+        this->addSharpButton(menu, 330.f, row1 - 118.f, 96.f, 26.f, "CLEAR", false, menu_selector(ModMenuPopup::onReplayClear));
+
+        auto note = CCLabelBMFont::create("Turn on Safe Mode while playing replays to protect stats.", "chatFont.fnt");
+        note->setScale(0.65f);
+        note->setColor({170, 175, 182});
+        note->setPosition({m_size.width / 2.f, 24.f});
+        m_contentNode->addChild(note);
+    } else if (m_currentTab == Tab::Icons) {
+        this->addSharpToggle(menu, leftX,  row1, "Unlock Icons",  ModState::unlockIcons(),  menu_selector(ModMenuPopup::onToggleUnlockIcons));
+        this->addSharpToggle(menu, rightX, row1, "Unlock Colors", ModState::unlockColors(), menu_selector(ModMenuPopup::onToggleUnlockColors));
+
+        auto hint = CCLabelBMFont::create("Reopen the Icon Kit after toggling to refresh.", "chatFont.fnt");
+        hint->setScale(0.75f);
+        hint->setColor({175, 180, 188});
+        hint->setPosition({m_size.width / 2.f, row1 - 46.f});
+        m_contentNode->addChild(hint);
+    } else {
+        // Accent color swatches
+        auto colorLbl = CCLabelBMFont::create("ACCENT", "bigFont.fnt");
+        colorLbl->setScale(0.32f);
+        colorLbl->setAnchorPoint({0.f, 0.5f});
+        colorLbl->setColor({195, 200, 208});
+        colorLbl->setPosition({22.f, 186.f});
+        m_contentNode->addChild(colorLbl);
+
+        int selAccent = ModState::getAccentIndex();
+        for (size_t i = 0; i < ModState::ACCENTS.size(); ++i) {
+            auto c = ModState::ACCENTS[i].color;
+            auto sw = CCLayerColor::create({c.r, c.g, c.b, 245}, 24.f, 18.f);
+            sw->ignoreAnchorPointForPosition(false);
+            sw->setAnchorPoint({0.5f, 0.5f});
+            if (static_cast<int>(i) == selAccent) {
+                this->addHairlineBorder(sw, 0.f, 0.f, 24.f, 18.f, {255, 255, 255}, 255);
+            } else {
+                this->addHairlineBorder(sw, 0.f, 0.f, 24.f, 18.f, {30, 30, 35}, 180);
+            }
+            auto btn = CCMenuItemSpriteExtra::create(sw, this, menu_selector(ModMenuPopup::onSelectAccent));
+            btn->setTag(static_cast<int>(i));
+            btn->setPosition({116.f + static_cast<float>(i) * 44.f, 186.f});
             menu->addChild(btn);
         }
-    } else {
-        this->addToggleRow(menu, leftX, topRowY, "Unlock Icons", ModState::unlockIcons(), menu_selector(ModMenuPopup::onToggleUnlockIcons));
-        this->addToggleRow(menu, rightX, topRowY, "Unlock Colors", ModState::unlockColors(), menu_selector(ModMenuPopup::onToggleUnlockColors));
 
-        auto section = CCLabelBMFont::create("Corner Button Locations (reopen menu to apply)", "chatFont.fnt");
-        section->setScale(0.68f);
-        section->setColor({200, 200, 200});
-        section->setPosition({m_size.width / 2.f, topRowY - 36.f});
-        m_contentNode->addChild(section);
+        // Opacity & Button Size steppers
+        auto opLbl = CCLabelBMFont::create(fmt::format("OPACITY: {}%", ModState::getOpacityPercent()).c_str(), "bigFont.fnt");
+        opLbl->setScale(0.31f);
+        opLbl->setAnchorPoint({0.f, 0.5f});
+        opLbl->setColor({210, 215, 222});
+        opLbl->setPosition({22.f, 152.f});
+        m_contentNode->addChild(opLbl);
 
-        this->addToggleRow(
-            menu, leftX, topRowY - 68.f, "Main Menu",
-            ModState::shouldShowButton("show-in-main-menu"),
-            menu_selector(ModMenuPopup::onToggleMainMenuBtn)
-        );
-        this->addToggleRow(
-            menu, rightX, topRowY - 68.f, "Pause Menu",
-            ModState::shouldShowButton("show-in-pause-menu"),
-            menu_selector(ModMenuPopup::onTogglePauseMenuBtn)
-        );
-        this->addToggleRow(
-            menu, leftX, topRowY - 104.f, "Editor Pause",
-            ModState::shouldShowButton("show-in-editor-pause"),
-            menu_selector(ModMenuPopup::onToggleEditorPauseBtn)
-        );
-        this->addToggleRow(
-            menu, rightX, topRowY - 104.f, "Level Info",
-            ModState::shouldShowButton("show-in-level-info"),
-            menu_selector(ModMenuPopup::onToggleLevelInfoBtn)
-        );
+        this->addSharpButton(menu, 148.f, 152.f, 28.f, 22.f, "-", false, menu_selector(ModMenuPopup::onChangeOpacity), -10);
+        this->addSharpButton(menu, 182.f, 152.f, 28.f, 22.f, "+", false, menu_selector(ModMenuPopup::onChangeOpacity),  10);
+
+        auto szLbl = CCLabelBMFont::create(fmt::format("BTN SIZE: {:.1f}x", ModState::getButtonScale()).c_str(), "bigFont.fnt");
+        szLbl->setScale(0.31f);
+        szLbl->setAnchorPoint({0.f, 0.5f});
+        szLbl->setColor({210, 215, 222});
+        szLbl->setPosition({216.f, 152.f});
+        m_contentNode->addChild(szLbl);
+
+        this->addSharpButton(menu, 344.f, 152.f, 28.f, 22.f, "-", false, menu_selector(ModMenuPopup::onChangeBtnScale), -1);
+        this->addSharpButton(menu, 378.f, 152.f, 28.f, 22.f, "+", false, menu_selector(ModMenuPopup::onChangeBtnScale),  1);
+
+        // Corner Position selector
+        auto curCorner = ModState::getButtonCorner();
+        this->addSharpButton(menu, 66.f,  118.f, 84.f, 24.f, "TOP-R", curCorner == ModState::Corner::TopRight,    menu_selector(ModMenuPopup::onSelectCorner), 0);
+        this->addSharpButton(menu, 162.f, 118.f, 84.f, 24.f, "TOP-L", curCorner == ModState::Corner::TopLeft,     menu_selector(ModMenuPopup::onSelectCorner), 1);
+        this->addSharpButton(menu, 258.f, 118.f, 84.f, 24.f, "BOT-R", curCorner == ModState::Corner::BottomRight, menu_selector(ModMenuPopup::onSelectCorner), 2);
+        this->addSharpButton(menu, 354.f, 118.f, 84.f, 24.f, "BOT-L", curCorner == ModState::Corner::BottomLeft,  menu_selector(ModMenuPopup::onSelectCorner), 3);
+
+        // Per-menu visibility toggles
+        this->addSharpToggle(menu, leftX,  80.f, "Main Menu",    ModState::shouldShowButton("show-in-main-menu"),    menu_selector(ModMenuPopup::onToggleMenuVis));
+        menu->getChildren()->lastObject()->setTag(0);
+        this->addSharpToggle(menu, rightX, 80.f, "Pause Menu",   ModState::shouldShowButton("show-in-pause-menu"),   menu_selector(ModMenuPopup::onToggleMenuVis));
+        menu->getChildren()->lastObject()->setTag(1);
+        this->addSharpToggle(menu, leftX,  52.f, "Editor Pause", ModState::shouldShowButton("show-in-editor-pause"), menu_selector(ModMenuPopup::onToggleMenuVis));
+        menu->getChildren()->lastObject()->setTag(2);
+        this->addSharpToggle(menu, rightX, 52.f, "Level Info",   ModState::shouldShowButton("show-in-level-info"),   menu_selector(ModMenuPopup::onToggleMenuVis));
+        menu->getChildren()->lastObject()->setTag(3);
+
+        // Reset defaults
+        this->addSharpButton(menu, m_size.width / 2.f, 22.f, 130.f, 22.f, "RESET DEFAULTS", false, menu_selector(ModMenuPopup::onResetDefaults));
     }
 }
 
-void ModMenuPopup::onTabPlayer(CCObject*) {
-    if (m_currentTab != Tab::Player) this->switchTab(Tab::Player);
+void ModMenuPopup::onTabSelect(CCObject* sender) {
+    this->switchTab(static_cast<Tab>(sender->getTag()));
 }
 
-void ModMenuPopup::onTabUI(CCObject*) {
-    if (m_currentTab != Tab::VisualsAndUI) this->switchTab(Tab::VisualsAndUI);
+void ModMenuPopup::onCloseCustom(CCObject*) {
+    this->onClose(nullptr);
 }
 
-void ModMenuPopup::onToggleNoclip(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    ModState::setBool("noclip", !toggler->isToggled());
+void ModMenuPopup::onToggleNoclip(CCObject*) {
+    ModState::setBool("noclip", !ModState::noclip());
+    this->rebuildContent();
 }
 
-void ModMenuPopup::onToggleSafeMode(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    ModState::setBool("safe-mode", !toggler->isToggled());
+void ModMenuPopup::onToggleSafeMode(CCObject*) {
+    ModState::setBool("safe-mode", !ModState::safeMode());
+    this->rebuildContent();
 }
 
-void ModMenuPopup::onToggleSpeedhack(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    ModState::setBool("speedhack", !toggler->isToggled());
+void ModMenuPopup::onToggleSpeedhack(CCObject*) {
+    ModState::setBool("speedhack", !ModState::speedhack());
+    this->rebuildContent();
 }
 
-void ModMenuPopup::onToggleSpeedhackAudio(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    ModState::setBool("speedhack-audio", !toggler->isToggled());
+void ModMenuPopup::onToggleSpeedhackAudio(CCObject*) {
+    ModState::setBool("speedhack-audio", !ModState::speedhackAudio());
+    this->rebuildContent();
 }
 
 void ModMenuPopup::onSetSpeedPreset(CCObject* sender) {
     float speed = static_cast<float>(sender->getTag()) / 100.f;
     ModState::setSpeedMultiplier(speed);
-    if (m_speedLabel) {
-        m_speedLabel->setString(fmt::format("Speed: {:.2f}x", speed).c_str());
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onSetReplayMode(CCObject* sender) {
+    ReplayBot::setMode(static_cast<ReplayBot::Mode>(sender->getTag()));
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleCheckpointSync(CCObject*) {
+    ReplayBot::setCheckpointSync(!ReplayBot::isCheckpointSyncEnabled());
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onReplaySave(CCObject*) {
+    ReplayBot::saveCurrentLevel();
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onReplayLoad(CCObject*) {
+    ReplayBot::loadCurrentLevel();
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onReplayClear(CCObject*) {
+    ReplayBot::clear();
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleUnlockIcons(CCObject*) {
+    ModState::setBool("unlock-icons", !ModState::unlockIcons());
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleUnlockColors(CCObject*) {
+    ModState::setBool("unlock-colors", !ModState::unlockColors());
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onSelectAccent(CCObject* sender) {
+    ModState::setAccentIndex(sender->getTag());
+    this->rebuildFrame();
+    this->rebuildTabs();
+    this->rebuildContent();
+    refreshCornerButtons();
+}
+
+void ModMenuPopup::onChangeOpacity(CCObject* sender) {
+    ModState::setOpacityPercent(ModState::getOpacityPercent() + sender->getTag());
+    this->rebuildFrame();
+    this->rebuildTabs();
+    this->rebuildContent();
+    refreshCornerButtons();
+}
+
+void ModMenuPopup::onChangeBtnScale(CCObject* sender) {
+    float delta = sender->getTag() > 0 ? 0.1f : -0.1f;
+    ModState::setButtonScale(ModState::getButtonScale() + delta);
+    this->rebuildContent();
+    refreshCornerButtons();
+}
+
+void ModMenuPopup::onSelectCorner(CCObject* sender) {
+    ModState::setButtonCorner(static_cast<ModState::Corner>(sender->getTag()));
+    this->rebuildContent();
+    refreshCornerButtons();
+}
+
+void ModMenuPopup::onToggleMenuVis(CCObject* sender) {
+    constexpr std::array<char const*, 4> keys = {
+        "show-in-main-menu",
+        "show-in-pause-menu",
+        "show-in-editor-pause",
+        "show-in-level-info"
+    };
+    int tag = sender->getTag();
+    if (tag >= 0 && tag < 4) {
+        bool cur = Mod::get()->getSettingValue<bool>(keys[tag]);
+        Mod::get()->setSettingValue<bool>(keys[tag], !cur);
     }
+    this->rebuildContent();
+    refreshCornerButtons();
 }
 
-void ModMenuPopup::onToggleUnlockIcons(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    ModState::setBool("unlock-icons", !toggler->isToggled());
-}
-
-void ModMenuPopup::onToggleUnlockColors(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    ModState::setBool("unlock-colors", !toggler->isToggled());
-}
-
-void ModMenuPopup::onToggleMainMenuBtn(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    Mod::get()->setSettingValue<bool>("show-in-main-menu", !toggler->isToggled());
-}
-
-void ModMenuPopup::onTogglePauseMenuBtn(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    Mod::get()->setSettingValue<bool>("show-in-pause-menu", !toggler->isToggled());
-}
-
-void ModMenuPopup::onToggleEditorPauseBtn(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    Mod::get()->setSettingValue<bool>("show-in-editor-pause", !toggler->isToggled());
-}
-
-void ModMenuPopup::onToggleLevelInfoBtn(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    Mod::get()->setSettingValue<bool>("show-in-level-info", !toggler->isToggled());
+void ModMenuPopup::onResetDefaults(CCObject*) {
+    ModState::resetUIToDefaults();
+    this->rebuildFrame();
+    this->rebuildTabs();
+    this->rebuildContent();
+    refreshCornerButtons();
 }
