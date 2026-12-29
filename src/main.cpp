@@ -4,14 +4,17 @@
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/GJGameLevel.hpp>
 #include <Geode/modify/GameManager.hpp>
 #include <Geode/modify/CCScheduler.hpp>
 
 #include "ModMenuPopup.hpp"
 #include "ModState.hpp"
+#include "ReplayBot.hpp"
 
 #include <fmt/format.h>
+#include <array>
 
 using namespace geode::prelude;
 
@@ -41,18 +44,59 @@ namespace {
         }
     }
 
-    void addCornerButton(CCLayer* layer, char const* idSuffix, CCPoint position, float scale = 0.62f) {
+    CCSprite* makeDummySprite() {
+        return nullptr;
+    }
+
+    CCNode* createSharpButtonNode() {
+        float boxSize = 28.f;
+        auto accent = ModState::getAccentColor();
+        auto alpha = ModState::getPanelAlpha();
+
+        auto box = CCLayerColor::create({28, 30, 34, alpha}, boxSize, boxSize);
+        box->ignoreAnchorPointForPosition(false);
+        box->setAnchorPoint({0.5f, 0.5f});
+
+        float t = 1.0f;
+        auto top = CCLayerColor::create({accent.r, accent.g, accent.b, 200}, boxSize, t);
+        top->setPosition({0.f, boxSize - t});
+        box->addChild(top);
+
+        auto bot = CCLayerColor::create({accent.r, accent.g, accent.b, 200}, boxSize, t);
+        bot->setPosition({0.f, 0.f});
+        box->addChild(bot);
+
+        auto left = CCLayerColor::create({accent.r, accent.g, accent.b, 200}, t, boxSize);
+        left->setPosition({0.f, 0.f});
+        box->addChild(left);
+
+        auto right = CCLayerColor::create({accent.r, accent.g, accent.b, 200}, t, boxSize);
+        right->setPosition({boxSize - t, 0.f});
+        box->addChild(right);
+
+        auto lbl = CCLabelBMFont::create("SH", "bigFont.fnt");
+        lbl->setScale(0.36f);
+        lbl->setColor({235, 238, 242});
+        lbl->setPosition({boxSize / 2.f, boxSize / 2.f});
+        box->addChild(lbl);
+
+        box->setScale(ModState::getButtonScale());
+        return box;
+    }
+
+    void addOrUpdateCornerButton(CCNode* layer, char const* idSuffix, char const* settingKey) {
         if (!layer) return;
 
         auto fullMenuId = fmt::format("{}/{}", Mod::get()->getID(), idSuffix);
-        if (layer->getChildByID(fullMenuId)) return;
+        if (auto old = layer->getChildByID(fullMenuId)) {
+            old->removeFromParent();
+        }
 
-        auto spr = CCSprite::createWithSpriteFrameName("GJ_optionsBtn_001.png");
-        if (!spr) return;
-        spr->setScale(scale);
+        if (!ModState::shouldShowButton(settingKey)) return;
 
+        auto btnNode = createSharpButtonNode();
         auto btn = CCMenuItemSpriteExtra::create(
-            spr,
+            btnNode,
             &g_launcher,
             menu_selector(MenuLauncher::onOpenMenu)
         );
@@ -60,22 +104,45 @@ namespace {
 
         auto menu = CCMenu::create();
         menu->setID(fullMenuId);
-        menu->setPosition(position);
+        float halfSize = 14.f * ModState::getButtonScale();
+        menu->setPosition(ModState::getCornerPosition(ModState::getButtonCorner(), halfSize, 10.f));
         menu->addChild(btn);
 
         layer->addChild(menu, 100);
     }
 }
 
+void refreshCornerButtons() {
+    auto scene = CCDirector::sharedDirector()->getRunningScene();
+    if (!scene || !scene->getChildren()) return;
+
+    struct Entry {
+        char const* idSuffix;
+        char const* settingKey;
+    };
+
+    constexpr std::array<Entry, 4> entries = {{
+        {"corner-menu-main",         "show-in-main-menu"},
+        {"corner-menu-pause",        "show-in-pause-menu"},
+        {"corner-menu-editor-pause", "show-in-editor-pause"},
+        {"corner-menu-level-info",   "show-in-level-info"},
+    }};
+
+    for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
+        if (!child) continue;
+        for (auto const& e : entries) {
+            auto fullId = fmt::format("{}/{}", Mod::get()->getID(), e.idSuffix);
+            if (child->getChildByID(fullId)) {
+                addOrUpdateCornerButton(child, e.idSuffix, e.settingKey);
+            }
+        }
+    }
+}
+
 class $modify(CMMMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
-
-        if (ModState::shouldShowButton("show-in-main-menu")) {
-            auto winSize = CCDirector::sharedDirector()->getWinSize();
-            addCornerButton(this, "corner-menu-main", {winSize.width - 28.f, winSize.height - 28.f});
-        }
-
+        addOrUpdateCornerButton(this, "corner-menu-main", "show-in-main-menu");
         return true;
     }
 };
@@ -83,23 +150,14 @@ class $modify(CMMMenuLayer, MenuLayer) {
 class $modify(CMMPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-
-        if (ModState::shouldShowButton("show-in-pause-menu")) {
-            auto winSize = CCDirector::sharedDirector()->getWinSize();
-            addCornerButton(this, "corner-menu-pause", {winSize.width - 28.f, winSize.height - 28.f});
-        }
+        addOrUpdateCornerButton(this, "corner-menu-pause", "show-in-pause-menu");
     }
 };
 
 class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor)) return false;
-
-        if (ModState::shouldShowButton("show-in-editor-pause")) {
-            auto winSize = CCDirector::sharedDirector()->getWinSize();
-            addCornerButton(this, "corner-menu-editor-pause", {winSize.width - 28.f, 28.f});
-        }
-
+        addOrUpdateCornerButton(this, "corner-menu-editor-pause", "show-in-editor-pause");
         return true;
     }
 };
@@ -107,12 +165,7 @@ class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
 class $modify(CMMLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
-
-        if (ModState::shouldShowButton("show-in-level-info")) {
-            auto winSize = CCDirector::sharedDirector()->getWinSize();
-            addCornerButton(this, "corner-menu-level-info", {winSize.width - 28.f, winSize.height - 28.f});
-        }
-
+        addOrUpdateCornerButton(this, "corner-menu-level-info", "show-in-level-info");
         return true;
     }
 };
@@ -123,6 +176,34 @@ class $modify(CMMPlayLayer, PlayLayer) {
             return;
         }
         PlayLayer::destroyPlayer(player, obj);
+    }
+
+    void resetLevel() {
+        ReplayBot::onResetLevel(m_isPracticeMode);
+        PlayLayer::resetLevel();
+    }
+
+    CheckpointObject* createCheckpoint() {
+        auto cp = PlayLayer::createCheckpoint();
+        ReplayBot::onCreateCheckpoint();
+        return cp;
+    }
+
+    void loadFromCheckpoint(CheckpointObject* cp) {
+        ReplayBot::onLoadCheckpoint();
+        PlayLayer::loadFromCheckpoint(cp);
+    }
+};
+
+class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
+    void handleButton(bool down, int button, bool isPlayer1) {
+        ReplayBot::onHandleButton(down, button, isPlayer1);
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
+    }
+
+    void processCommands(float dt) {
+        ReplayBot::onProcessTick(this);
+        GJBaseGameLayer::processCommands(dt);
     }
 };
 
