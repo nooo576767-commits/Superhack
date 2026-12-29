@@ -83,6 +83,16 @@ namespace ModState {
         return getBool("unlock-colors");
     }
 
+    // Physics HUD settings
+
+    inline bool physicsDisplay() {
+        return getBool("physics-display");
+    }
+
+    inline bool dualInspector() {
+        return getBool("dual-inspector", true);
+    }
+
     inline bool shouldShowButton(std::string_view settingKey) {
         return Mod::get()->getSettingValue<bool>(settingKey);
     }
