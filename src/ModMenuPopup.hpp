@@ -6,7 +6,6 @@
 
 using namespace geode::prelude;
 
-// Implemented in main.cpp to update active corner buttons immediately.
 void refreshCornerButtons();
 
 class ModMenuPopup : public Popup {
@@ -14,6 +13,7 @@ protected:
     enum class Tab {
         Player,
         Replay,
+        Visual,
         Icons,
         Settings
     };
@@ -68,7 +68,7 @@ protected:
         int tag = 0
     );
 
-    // Navigation & close
+    // Navigation
 
     void onTabSelect(CCObject* sender);
     void onCloseCustom(CCObject* sender);
@@ -81,6 +81,10 @@ protected:
     void onToggleSpeedhackAudio(CCObject* sender);
     void onSetSpeedPreset(CCObject* sender);
 
+    void onToggleNoclipAcc(CCObject* sender);
+    void onToggleNoclipDeaths(CCObject* sender);
+    void onToggleNoclipTint(CCObject* sender);
+
     // Replay tab
 
     void onSetReplayMode(CCObject* sender);
@@ -88,6 +92,15 @@ protected:
     void onReplaySave(CCObject* sender);
     void onReplayLoad(CCObject* sender);
     void onReplayClear(CCObject* sender);
+
+    // Visual tab
+
+    void onToggleHitboxes(CCObject* sender);
+    void onToggleHitboxFill(CCObject* sender);
+    void onToggleHitboxOnDeath(CCObject* sender);
+    void onSelectHazardColor(CCObject* sender);
+    void onSelectSolidColor(CCObject* sender);
+    void onSelectPlayerColor(CCObject* sender);
 
     // Icons tab
 
