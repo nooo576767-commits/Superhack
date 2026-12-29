@@ -5,31 +5,31 @@
     },
     "id": "special.superhack",
     "name": "Superhack",
-    "version": "v1.0.0",
+    "version": "v1.1.0",
     "developer": "Special",
-    "description": "A clean corner-button mod menu for Android (no floating button).",
+    "description": "Sharp, translucent mod menu for Android with corner button, Replay Bot, and Speedhack audio sync.",
     "settings": {
         "show-in-main-menu": {
             "name": "Show in Main Menu",
-            "description": "Show the menu button in the top-right corner of the main menu.",
+            "description": "Show the menu button on the main menu.",
             "type": "bool",
             "default": true
         },
         "show-in-pause-menu": {
             "name": "Show in Pause Menu",
-            "description": "Show the menu button in the top-right corner of the pause menu.",
+            "description": "Show the menu button on the pause menu.",
             "type": "bool",
             "default": true
         },
         "show-in-editor-pause": {
             "name": "Show in Editor Pause",
-            "description": "Show the menu button in the bottom-right corner of the editor pause menu.",
+            "description": "Show the menu button on the editor pause menu.",
             "type": "bool",
             "default": true
         },
         "show-in-level-info": {
             "name": "Show in Level Info",
-            "description": "Show the menu button in the top-right corner of level info screens.",
+            "description": "Show the menu button on level info screens.",
             "type": "bool",
             "default": true
         }
