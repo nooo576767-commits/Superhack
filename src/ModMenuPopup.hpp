@@ -28,6 +28,7 @@ protected:
     void onToggleNoclip(CCObject* sender);
     void onToggleSafeMode(CCObject* sender);
     void onToggleSpeedhack(CCObject* sender);
+    void onToggleSpeedhackAudio(CCObject* sender);
     void onSetSpeedPreset(CCObject* sender);
 
     void onToggleUnlockIcons(CCObject* sender);
