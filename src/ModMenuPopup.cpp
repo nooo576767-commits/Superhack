@@ -257,9 +257,10 @@ void ModMenuPopup::rebuildTabs() {
     menu->setPosition({0.f, 0.f});
     m_tabBarNode->addChild(menu);
 
-    constexpr std::array<char const*, 4> names = {
+    constexpr std::array<char const*, 5> names = {
         "PLAYER",
         "REPLAY",
+        "VISUAL",
         "ICONS",
         "SETTINGS"
     };
@@ -479,33 +480,56 @@ void ModMenuPopup::rebuildContent() {
     constexpr float rightX = 224.f;
     constexpr float row1 = 182.f;
 
+    // PLAYER TAB
+
     if (m_currentTab == Tab::Player) {
         this->addSharpToggle(
-            menu, leftX, row1,
+            menu, leftX, 188.f,
             "Noclip",
             ModState::noclip(),
             menu_selector(ModMenuPopup::onToggleNoclip)
         );
 
         this->addSharpToggle(
-            menu, rightX, row1,
+            menu, rightX, 188.f,
             "Safe Mode",
             ModState::safeMode(),
             menu_selector(ModMenuPopup::onToggleSafeMode)
         );
 
         this->addSharpToggle(
-            menu, leftX, row1 - 36.f,
+            menu, leftX, 160.f,
             "Speedhack",
             ModState::speedhack(),
             menu_selector(ModMenuPopup::onToggleSpeedhack)
         );
 
         this->addSharpToggle(
-            menu, rightX, row1 - 36.f,
+            menu, rightX, 160.f,
             "Audio Sync",
             ModState::speedhackAudio(),
             menu_selector(ModMenuPopup::onToggleSpeedhackAudio)
+        );
+
+        this->addSharpToggle(
+            menu, leftX, 132.f,
+            "Noclip Acc",
+            ModState::noclipAccuracy(),
+            menu_selector(ModMenuPopup::onToggleNoclipAcc)
+        );
+
+        this->addSharpToggle(
+            menu, rightX, 132.f,
+            "Noclip Deaths",
+            ModState::noclipDeaths(),
+            menu_selector(ModMenuPopup::onToggleNoclipDeaths)
+        );
+
+        this->addSharpToggle(
+            menu, leftX, 104.f,
+            "Death Tint",
+            ModState::noclipDeathTint(),
+            menu_selector(ModMenuPopup::onToggleNoclipTint)
         );
 
         auto div = CCLayerColor::create(
@@ -514,7 +538,7 @@ void ModMenuPopup::rebuildContent() {
             1.f
         );
 
-        div->setPosition({20.f, row1 - 64.f});
+        div->setPosition({20.f, 84.f});
         m_contentNode->addChild(div);
 
         m_speedLabel = CCLabelBMFont::create(
@@ -525,14 +549,9 @@ void ModMenuPopup::rebuildContent() {
             "bigFont.fnt"
         );
 
-        m_speedLabel->setScale(0.36f);
+        m_speedLabel->setScale(0.34f);
         m_speedLabel->setColor(ModState::getAccentColor());
-
-        m_speedLabel->setPosition({
-            m_size.width / 2.f,
-            row1 - 86.f
-        });
-
+        m_speedLabel->setPosition({m_size.width / 2.f, 64.f});
         m_contentNode->addChild(m_speedLabel);
 
         constexpr std::array<float, 5> presets = {
@@ -544,7 +563,6 @@ void ModMenuPopup::rebuildContent() {
 
         for (size_t i = 0; i < presets.size(); ++i) {
             float speed = presets[i];
-
             auto label = fmt::format("{:.2f}x", speed);
 
             if (
@@ -561,9 +579,9 @@ void ModMenuPopup::rebuildContent() {
             this->addSharpButton(
                 menu,
                 startX + static_cast<float>(i) * 70.f,
-                row1 - 122.f,
+                34.f,
                 60.f,
-                26.f,
+                24.f,
                 label.c_str(),
                 isSel,
                 menu_selector(ModMenuPopup::onSetSpeedPreset),
@@ -571,6 +589,9 @@ void ModMenuPopup::rebuildContent() {
             );
         }
     }
+
+    // REPLAY TAB
+
     else if (m_currentTab == Tab::Replay) {
         auto mode = ReplayBot::getMode();
 
@@ -614,7 +635,6 @@ void ModMenuPopup::rebuildContent() {
 
         m_replayStatusLabel->setScale(0.82f);
         m_replayStatusLabel->setColor(ModState::getAccentColor());
-
         m_replayStatusLabel->setPosition({
             m_size.width / 2.f,
             row1 - 78.f
@@ -648,9 +668,122 @@ void ModMenuPopup::rebuildContent() {
         note->setScale(0.65f);
         note->setColor({170, 175, 182});
         note->setPosition({m_size.width / 2.f, 24.f});
-
         m_contentNode->addChild(note);
     }
+
+    // VISUAL TAB
+
+    else if (m_currentTab == Tab::Visual) {
+        this->addSharpToggle(
+            menu, leftX, 182.f,
+            "Show Hitboxes",
+            ModState::showHitboxes(),
+            menu_selector(ModMenuPopup::onToggleHitboxes)
+        );
+
+        this->addSharpToggle(
+            menu, rightX, 182.f,
+            "Fill Hitboxes",
+            ModState::hitboxFill(),
+            menu_selector(ModMenuPopup::onToggleHitboxFill)
+        );
+
+        this->addSharpToggle(
+            menu, leftX, 150.f,
+            "On Death Only",
+            ModState::hitboxOnDeath(),
+            menu_selector(ModMenuPopup::onToggleHitboxOnDeath)
+        );
+
+        auto addColorRow = [&](
+            float y,
+            char const* title,
+            char const* key,
+            int fallback,
+            SEL_MenuHandler cb
+        ) {
+            auto lbl = CCLabelBMFont::create(
+                title,
+                "bigFont.fnt"
+            );
+
+            lbl->setScale(0.32f);
+            lbl->setAnchorPoint({0.f, 0.5f});
+            lbl->setColor({205, 210, 218});
+            lbl->setPosition({22.f, y});
+            m_contentNode->addChild(lbl);
+
+            int sel = ModState::getHitboxColorIndex(
+                key,
+                fallback
+            );
+
+            for (size_t i = 0; i < ModState::ACCENTS.size(); ++i) {
+                auto c = ModState::ACCENTS[i].color;
+
+                auto sw = CCLayerColor::create(
+                    {c.r, c.g, c.b, 245},
+                    26.f,
+                    18.f
+                );
+
+                sw->ignoreAnchorPointForPosition(false);
+                sw->setAnchorPoint({0.5f, 0.5f});
+
+                this->addHairlineBorder(
+                    sw,
+                    0.f, 0.f,
+                    26.f, 18.f,
+                    static_cast<int>(i) == sel
+                        ? ccColor3B{255, 255, 255}
+                        : ccColor3B{30, 30, 35},
+                    static_cast<int>(i) == sel ? 255 : 180
+                );
+
+                auto btn = CCMenuItemSpriteExtra::create(
+                    sw,
+                    this,
+                    cb
+                );
+
+                btn->setTag(static_cast<int>(i));
+
+                btn->setPosition({
+                    120.f + static_cast<float>(i) * 44.f,
+                    y
+                });
+
+                menu->addChild(btn);
+            }
+        };
+
+        addColorRow(
+            114.f,
+            "HAZARD",
+            "hb-hazard-color",
+            3,
+            menu_selector(ModMenuPopup::onSelectHazardColor)
+        );
+
+        addColorRow(
+            82.f,
+            "SOLID",
+            "hb-solid-color",
+            1,
+            menu_selector(ModMenuPopup::onSelectSolidColor)
+        );
+
+        addColorRow(
+            50.f,
+            "PLAYER",
+            "hb-player-color",
+            0,
+            menu_selector(ModMenuPopup::onSelectPlayerColor)
+        );
+    }
+
+    // ICONS TAB
+
     else if (m_currentTab == Tab::Icons) {
         this->addSharpToggle(
             menu, leftX, row1,
@@ -710,16 +843,14 @@ void ModMenuPopup::rebuildContent() {
 
         iconHint->setScale(0.65f);
         iconHint->setColor({175, 180, 188});
-        iconHint->setPosition({
-            m_size.width / 2.f,
-            24.f
-        });
+        iconHint->setPosition({m_size.width / 2.f, 24.f});
 
         m_contentNode->addChild(iconHint);
     }
-    else {
-        // Accent color swatches
 
+    // SETTINGS TAB
+
+    else if (m_currentTab == Tab::Settings) {
         auto colorLbl = CCLabelBMFont::create(
             "ACCENT",
             "bigFont.fnt"
@@ -746,18 +877,15 @@ void ModMenuPopup::rebuildContent() {
             sw->ignoreAnchorPointForPosition(false);
             sw->setAnchorPoint({0.5f, 0.5f});
 
-            if (static_cast<int>(i) == selAccent) {
-                this->addHairlineBorder(
-                    sw, 0.f, 0.f, 24.f, 18.f,
-                    {255, 255, 255}, 255
-                );
-            }
-            else {
-                this->addHairlineBorder(
-                    sw, 0.f, 0.f, 24.f, 18.f,
-                    {30, 30, 35}, 180
-                );
-            }
+            this->addHairlineBorder(
+                sw,
+                0.f, 0.f,
+                24.f, 18.f,
+                static_cast<int>(i) == selAccent
+                    ? ccColor3B{255, 255, 255}
+                    : ccColor3B{30, 30, 35},
+                static_cast<int>(i) == selAccent ? 255 : 180
+            );
 
             auto btn = CCMenuItemSpriteExtra::create(
                 sw,
@@ -774,8 +902,6 @@ void ModMenuPopup::rebuildContent() {
 
             menu->addChild(btn);
         }
-
-        // Opacity
 
         auto opLbl = CCLabelBMFont::create(
             fmt::format(
@@ -806,8 +932,6 @@ void ModMenuPopup::rebuildContent() {
             10
         );
 
-        // Button size
-
         auto szLbl = CCLabelBMFont::create(
             fmt::format(
                 "BTN SIZE: {:.1f}x",
@@ -836,8 +960,6 @@ void ModMenuPopup::rebuildContent() {
             menu_selector(ModMenuPopup::onChangeBtnScale),
             1
         );
-
-        // Corner position selector
 
         auto curCorner = ModState::getButtonCorner();
 
@@ -872,8 +994,6 @@ void ModMenuPopup::rebuildContent() {
             menu_selector(ModMenuPopup::onSelectCorner),
             3
         );
-
-        // Per-menu visibility toggles
 
         constexpr std::array<char const*, 4> keys = {
             "show-in-main-menu",
@@ -914,8 +1034,6 @@ void ModMenuPopup::rebuildContent() {
         );
         menu->getChildren()->lastObject()->setTag(3);
 
-        // Reset defaults
-
         this->addSharpButton(
             menu,
             m_size.width / 2.f,
@@ -932,9 +1050,7 @@ void ModMenuPopup::rebuildContent() {
 // Navigation
 
 void ModMenuPopup::onTabSelect(CCObject* sender) {
-    this->switchTab(
-        static_cast<Tab>(sender->getTag())
-    );
+    this->switchTab(static_cast<Tab>(sender->getTag()));
 }
 
 void ModMenuPopup::onCloseCustom(CCObject*) {
@@ -969,8 +1085,34 @@ void ModMenuPopup::onToggleSpeedhackAudio(CCObject*) {
 
 void ModMenuPopup::onSetSpeedPreset(CCObject* sender) {
     float speed = static_cast<float>(sender->getTag()) / 100.f;
-
     ModState::setSpeedMultiplier(speed);
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleNoclipAcc(CCObject*) {
+    ModState::setBool(
+        "noclip-accuracy",
+        !ModState::noclipAccuracy()
+    );
+
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleNoclipDeaths(CCObject*) {
+    ModState::setBool(
+        "noclip-deaths",
+        !ModState::noclipDeaths()
+    );
+
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleNoclipTint(CCObject*) {
+    ModState::setBool(
+        "noclip-death-tint",
+        !ModState::noclipDeathTint()
+    );
+
     this->rebuildContent();
 }
 
@@ -1004,6 +1146,62 @@ void ModMenuPopup::onReplayLoad(CCObject*) {
 
 void ModMenuPopup::onReplayClear(CCObject*) {
     ReplayBot::clear();
+    this->rebuildContent();
+}
+
+// Visual handlers
+
+void ModMenuPopup::onToggleHitboxes(CCObject*) {
+    ModState::setBool(
+        "show-hitboxes",
+        !ModState::showHitboxes()
+    );
+
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleHitboxFill(CCObject*) {
+    ModState::setBool(
+        "hitbox-fill",
+        !ModState::hitboxFill()
+    );
+
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onToggleHitboxOnDeath(CCObject*) {
+    ModState::setBool(
+        "hitbox-on-death",
+        !ModState::hitboxOnDeath()
+    );
+
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onSelectHazardColor(CCObject* sender) {
+    ModState::setHitboxColorIndex(
+        "hb-hazard-color",
+        sender->getTag()
+    );
+
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onSelectSolidColor(CCObject* sender) {
+    ModState::setHitboxColorIndex(
+        "hb-solid-color",
+        sender->getTag()
+    );
+
+    this->rebuildContent();
+}
+
+void ModMenuPopup::onSelectPlayerColor(CCObject* sender) {
+    ModState::setHitboxColorIndex(
+        "hb-player-color",
+        sender->getTag()
+    );
+
     this->rebuildContent();
 }
 
