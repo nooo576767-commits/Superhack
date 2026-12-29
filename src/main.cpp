@@ -14,10 +14,12 @@
 #include "ModState.hpp"
 #include "ReplayBot.hpp"
 #include "PhysicsHUD.hpp"
+#include "HitboxOverlay.hpp"
 
 #include <fmt/format.h>
 #include <array>
 #include <algorithm>
+#include <string>
 
 using namespace geode::prelude;
 
@@ -35,6 +37,17 @@ namespace {
     MenuLauncher g_launcher;
 
     float g_lastAudioPitch = 1.0f;
+
+    // Noclip statistics
+
+    int g_noclipTotalFrames = 0;
+    int g_noclipHitFrames = 0;
+    int g_noclipDeathCount = 0;
+
+    bool g_noclipHitThisFrame = false;
+    bool g_noclipWasInHazard = false;
+
+    float g_deathTintAlpha = 0.f;
 
     void setAudioPitch(float pitch) {
         if (g_lastAudioPitch == pitch)
@@ -313,6 +326,8 @@ class $modify(CMMPlayLayer, PlayLayer) {
         if (!PlayLayer::init(level, dontCreateObjects))
             return false;
 
+        // Physics HUD
+
         auto hud = PhysicsHUD::create();
 
         if (hud) {
@@ -326,21 +341,137 @@ class $modify(CMMPlayLayer, PlayLayer) {
             this->addChild(hud, 200);
         }
 
+        // Hitbox overlay
+
+        if (m_objectLayer) {
+            auto hb = HitboxOverlay::create();
+
+            if (hb) {
+                hb->setID(
+                    fmt::format(
+                        "{}/hitbox-overlay",
+                        Mod::get()->getID()
+                    )
+                );
+
+                m_objectLayer->addChild(hb, 500);
+            }
+        }
+
+        // Death tint layer
+
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+
+        auto tint = CCLayerColor::create(
+            {255, 45, 55, 0},
+            winSize.width,
+            winSize.height
+        );
+
+        tint->setID(
+            fmt::format(
+                "{}/noclip-tint",
+                Mod::get()->getID()
+            )
+        );
+
+        this->addChild(tint, 190);
+
+        // Noclip statistics label
+
+        auto ncLabel = CCLabelBMFont::create(
+            "",
+            "bigFont.fnt"
+        );
+
+        ncLabel->setScale(0.32f);
+        ncLabel->setAnchorPoint({1.f, 1.f});
+
+        ncLabel->setPosition({
+            winSize.width - 10.f,
+            winSize.height - 22.f
+        });
+
+        ncLabel->setID(
+            fmt::format(
+                "{}/noclip-hud",
+                Mod::get()->getID()
+            )
+        );
+
+        ncLabel->setVisible(false);
+
+        this->addChild(ncLabel, 200);
+
+        // Reset attempt statistics
+
+        g_noclipTotalFrames = 0;
+        g_noclipHitFrames = 0;
+        g_noclipDeathCount = 0;
+
+        g_noclipHitThisFrame = false;
+        g_noclipWasInHazard = false;
+
+        g_deathTintAlpha = 0.f;
+
         return true;
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
-        if (
-            ModState::noclip() &&
-            obj != m_anticheatSpike
-        ) {
+        if (ModState::noclip() && obj != m_anticheatSpike) {
+            g_noclipHitThisFrame = true;
+
+            if (!g_noclipWasInHazard) {
+                ++g_noclipDeathCount;
+                g_noclipWasInHazard = true;
+            }
+
+            if (ModState::noclipDeathTint()) {
+                g_deathTintAlpha = 95.f;
+            }
+
             return;
+        }
+
+        auto hbId = fmt::format(
+            "{}/hitbox-overlay",
+            Mod::get()->getID()
+        );
+
+        if (m_objectLayer) {
+            if (auto hb = static_cast<HitboxOverlay*>(
+                m_objectLayer->getChildByID(hbId)
+            )) {
+                hb->setDeadInAttempt(true);
+            }
         }
 
         PlayLayer::destroyPlayer(player, obj);
     }
 
     void resetLevel() {
+        g_noclipTotalFrames = 0;
+        g_noclipHitFrames = 0;
+        g_noclipDeathCount = 0;
+
+        g_noclipHitThisFrame = false;
+        g_noclipWasInHazard = false;
+
+        g_deathTintAlpha = 0.f;
+
+        auto hbId = fmt::format(
+            "{}/hitbox-overlay",
+            Mod::get()->getID()
+        );
+
+        if (m_objectLayer) {
+            if (auto hb = static_cast<HitboxOverlay*>(
+                m_objectLayer->getChildByID(hbId)
+            )) {
+                hb->setDeadInAttempt(false);
+            }
+        }
+
         ReplayBot::onResetLevel(m_isPracticeMode);
 
         PlayLayer::resetLevel();
@@ -447,7 +578,7 @@ class $modify(CMMGameManager, GameManager) {
 
 };
 
-// Speedhack
+// Speedhack, HUD, hitboxes, and noclip statistics
 
 class $modify(CMMScheduler, CCScheduler) {
 
@@ -471,8 +602,10 @@ class $modify(CMMScheduler, CCScheduler) {
                 : 1.0f
         );
 
-        // Update Physics HUD before the scheduler processes the frame.
         if (auto pl = PlayLayer::get()) {
+
+            // Physics HUD
+
             auto hudId = fmt::format(
                 "{}/physics-hud",
                 Mod::get()->getID()
@@ -482,6 +615,119 @@ class $modify(CMMScheduler, CCScheduler) {
                 pl->getChildByID(hudId)
             )) {
                 hud->refreshFromPlayLayer(pl);
+            }
+
+            // Hitbox overlay
+
+            auto hbId = fmt::format(
+                "{}/hitbox-overlay",
+                Mod::get()->getID()
+            );
+
+            if (pl->m_objectLayer) {
+                if (auto hb = static_cast<HitboxOverlay*>(
+                    pl->m_objectLayer->getChildByID(hbId)
+                )) {
+                    hb->refreshFromPlayLayer(pl);
+                }
+            }
+
+            // Noclip statistics
+
+            if (ModState::noclip()) {
+                ++g_noclipTotalFrames;
+
+                if (g_noclipHitThisFrame) {
+                    ++g_noclipHitFrames;
+                }
+                else {
+                    g_noclipWasInHazard = false;
+                }
+
+                g_noclipHitThisFrame = false;
+            }
+
+            // Death tint fade
+
+            auto tintId = fmt::format(
+                "{}/noclip-tint",
+                Mod::get()->getID()
+            );
+
+            if (auto tint = static_cast<CCLayerColor*>(
+                pl->getChildByID(tintId)
+            )) {
+                if (g_deathTintAlpha > 0.f) {
+                    g_deathTintAlpha = std::max(
+                        0.f,
+                        g_deathTintAlpha - dt * 380.f
+                    );
+                }
+
+                tint->setOpacity(
+                    static_cast<GLubyte>(g_deathTintAlpha)
+                );
+            }
+
+            // Noclip statistics HUD
+
+            auto ncId = fmt::format(
+                "{}/noclip-hud",
+                Mod::get()->getID()
+            );
+
+            if (auto ncLabel = static_cast<CCLabelBMFont*>(
+                pl->getChildByID(ncId)
+            )) {
+                bool showAcc =
+                    ModState::noclip() &&
+                    ModState::noclipAccuracy();
+
+                bool showD =
+                    ModState::noclip() &&
+                    ModState::noclipDeaths();
+
+                if (showAcc || showD) {
+                    float acc = (
+                        g_noclipTotalFrames > 0
+                    )
+                        ? (
+                            100.f *
+                            static_cast<float>(
+                                g_noclipTotalFrames - g_noclipHitFrames
+                            ) /
+                            static_cast<float>(g_noclipTotalFrames)
+                        )
+                        : 100.f;
+
+                    std::string labelText;
+
+                    if (showAcc && showD) {
+                        labelText = fmt::format(
+                            "{:.2f}% | {} deaths",
+                            acc,
+                            g_noclipDeathCount
+                        );
+                    }
+                    else if (showAcc) {
+                        labelText = fmt::format(
+                            "{:.2f}%",
+                            acc
+                        );
+                    }
+                    else {
+                        labelText = fmt::format(
+                            "{} deaths",
+                            g_noclipDeathCount
+                        );
+                    }
+
+                    ncLabel->setString(labelText.c_str());
+                    ncLabel->setVisible(true);
+                }
+                else {
+                    ncLabel->setVisible(false);
+                }
             }
         }
 
