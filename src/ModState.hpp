@@ -26,6 +26,7 @@ namespace ModState {
     inline bool noclip() { return getBool("noclip"); }
     inline bool safeMode() { return getBool("safe-mode"); }
     inline bool speedhack() { return getBool("speedhack"); }
+    inline bool speedhackAudio() { return getBool("speedhack-audio", true); }
     inline bool unlockIcons() { return getBool("unlock-icons"); }
     inline bool unlockColors() { return getBool("unlock-colors"); }
 
