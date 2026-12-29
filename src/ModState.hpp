@@ -93,6 +93,77 @@ namespace ModState {
         return getBool("dual-inspector", true);
     }
 
+    // Noclip options
+
+    inline bool noclipAccuracy() {
+        return getBool("noclip-accuracy", true);
+    }
+
+    inline bool noclipDeaths() {
+        return getBool("noclip-deaths", true);
+    }
+
+    inline bool noclipDeathTint() {
+        return getBool("noclip-death-tint", true);
+    }
+
+    // Hitbox settings
+
+    inline bool showHitboxes() {
+        return getBool("show-hitboxes");
+    }
+
+    inline bool hitboxFill() {
+        return getBool("hitbox-fill", true);
+    }
+
+    inline bool hitboxOnDeath() {
+        return getBool("hitbox-on-death");
+    }
+
+    inline int getHitboxColorIndex(
+        std::string_view key,
+        int fallback
+    ) {
+        int idx = Mod::get()->getSavedValue<int>(key, fallback);
+
+        if (idx < 0 || idx >= static_cast<int>(ACCENTS.size()))
+            return 0;
+
+        return idx;
+    }
+
+    inline void setHitboxColorIndex(
+        std::string_view key,
+        int idx
+    ) {
+        idx = std::clamp(
+            idx,
+            0,
+            static_cast<int>(ACCENTS.size()) - 1
+        );
+
+        Mod::get()->setSavedValue<int>(key, idx);
+    }
+
+    inline ccColor3B getHitboxHazardColor() {
+        return ACCENTS[
+            getHitboxColorIndex("hb-hazard-color", 3)
+        ].color;
+    }
+
+    inline ccColor3B getHitboxSolidColor() {
+        return ACCENTS[
+            getHitboxColorIndex("hb-solid-color", 1)
+        ].color;
+    }
+
+    inline ccColor3B getHitboxPlayerColor() {
+        return ACCENTS[
+            getHitboxColorIndex("hb-player-color", 0)
+        ].color;
+    }
+
     inline bool shouldShowButton(std::string_view settingKey) {
         return Mod::get()->getSettingValue<bool>(settingKey);
     }
@@ -134,7 +205,6 @@ namespace ModState {
 
     inline void setOpacityPercent(int value) {
         value = std::clamp(value, 20, 100);
-
         Mod::get()->setSavedValue<int>("panel-opacity", value);
     }
 
@@ -156,7 +226,6 @@ namespace ModState {
 
     inline void setButtonScale(float value) {
         value = std::clamp(value, 0.5f, 2.0f);
-
         Mod::get()->setSavedValue<float>("button-scale", value);
     }
 
@@ -175,7 +244,6 @@ namespace ModState {
 
     inline void setButtonCorner(Corner corner) {
         int value = static_cast<int>(corner);
-
         value = std::clamp(value, 0, 3);
 
         Mod::get()->setSavedValue<int>("button-corner", value);
