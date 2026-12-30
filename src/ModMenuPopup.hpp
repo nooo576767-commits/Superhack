@@ -26,7 +26,6 @@ protected:
     CCNode* m_borderNode = nullptr;
     CCNode* m_tabBarNode = nullptr;
     CCNode* m_contentNode = nullptr;
-
     CCLabelBMFont* m_speedLabel = nullptr;
     CCLabelBMFont* m_replayStatusLabel = nullptr;
 
@@ -80,6 +79,7 @@ protected:
     void onToggleSpeedhack(CCObject* sender);
     void onToggleSpeedhackAudio(CCObject* sender);
     void onSetSpeedPreset(CCObject* sender);
+    void onStepSpeed(CCObject* sender);
 
     void onToggleNoclipAcc(CCObject* sender);
     void onToggleNoclipDeaths(CCObject* sender);
@@ -98,6 +98,8 @@ protected:
     void onToggleHitboxes(CCObject* sender);
     void onToggleHitboxFill(CCObject* sender);
     void onToggleHitboxOnDeath(CCObject* sender);
+    void onToggleHitboxTrail(CCObject* sender);
+
     void onSelectHazardColor(CCObject* sender);
     void onSelectSolidColor(CCObject* sender);
     void onSelectPlayerColor(CCObject* sender);
@@ -108,6 +110,7 @@ protected:
     void onToggleUnlockColors(CCObject* sender);
     void onTogglePhysicsDisplay(CCObject* sender);
     void onToggleDualInspector(CCObject* sender);
+    void onToggleCheatIndicator(CCObject* sender);
 
     // Settings tab
 
