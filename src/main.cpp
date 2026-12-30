@@ -3,11 +3,18 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
+#include <Geode/modify/LevelSelectLayer.hpp>
+#include <Geode/modify/GJGarageLayer.hpp>
+#include <Geode/modify/LevelBrowserLayer.hpp>
+#include <Geode/modify/CreatorLayer.hpp>
+#include <Geode/modify/EditLevelLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/GJGameLevel.hpp>
 #include <Geode/modify/GameManager.hpp>
 #include <Geode/modify/PlayerObject.hpp>
+#include <Geode/modify/HardStreak.hpp>
+#include <Geode/modify/CCCircleWave.hpp>
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 
@@ -36,6 +43,70 @@ namespace {
     };
 
     MenuLauncher g_launcher;
+
+    // Draggable button menu used when free-move is enabled or on screens without a target node menu
+    class DraggableButtonMenu : public CCMenu {
+    protected:
+        bool m_dragging = false;
+        CCPoint m_touchStart = {0.f, 0.f};
+        CCPoint m_menuStart = {0.f, 0.f};
+
+    public:
+        static DraggableButtonMenu* create() {
+            auto ret = new DraggableButtonMenu();
+            if (ret && ret->init()) {
+                ret->autorelease();
+                return ret;
+            }
+            CC_SAFE_DELETE(ret);
+            return nullptr;
+        }
+
+        bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
+            m_dragging = false;
+            m_touchStart = touch->getLocation();
+            m_menuStart = this->getPosition();
+            return CCMenu::ccTouchBegan(touch, event);
+        }
+
+        void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
+            if (ModState::freeMoveButton()) {
+                CCPoint cur = touch->getLocation();
+                float dist = cur.getDistance(m_touchStart);
+                if (dist > 6.f || m_dragging) {
+                    m_dragging = true;
+                    auto winSize = CCDirector::sharedDirector()->getWinSize();
+                    float half = 14.f * ModState::getButtonScale();
+                    CCPoint next = {
+                        std::clamp(m_menuStart.x + (cur.x - m_touchStart.x), half, winSize.width - half),
+                        std::clamp(m_menuStart.y + (cur.y - m_touchStart.y), half, winSize.height - half)
+                    };
+                    this->setPosition(next);
+                    return;
+                }
+            }
+            CCMenu::ccTouchMoved(touch, event);
+        }
+
+        void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
+            if (m_dragging) {
+                ModState::setCustomButtonPos(this->getPosition());
+                m_dragging = false;
+                if (m_pSelectedItem) {
+                    m_pSelectedItem->unselected();
+                    m_pSelectedItem = nullptr;
+                }
+                m_eState = kCCMenuStateWaiting;
+                return;
+            }
+            CCMenu::ccTouchEnded(touch, event);
+        }
+
+        void ccTouchCancelled(CCTouch* touch, CCEvent* event) override {
+            m_dragging = false;
+            CCMenu::ccTouchCancelled(touch, event);
+        }
+    };
 
     float g_lastAudioPitch = 1.0f;
 
@@ -132,7 +203,8 @@ namespace {
 
         btn->setID(fullBtnId);
 
-        if (targetNodeMenuId) {
+        // If Free Move is disabled and a target menu ID exists, place inside that layout
+        if (!ModState::freeMoveButton() && targetNodeMenuId) {
             if (auto nodeMenu = layer->getChildByID(targetNodeMenuId)) {
                 nodeMenu->addChild(btn);
                 nodeMenu->updateLayout();
@@ -140,19 +212,15 @@ namespace {
             }
         }
 
-        auto menu = CCMenu::create();
+        auto menu = DraggableButtonMenu::create();
         menu->setID(fullFallbackId);
 
         float halfSize = 14.f * ModState::getButtonScale();
+        CCPoint pos = ModState::freeMoveButton()
+            ? ModState::getCustomButtonPos(halfSize, 10.f)
+            : ModState::getCornerPosition(ModState::getButtonCorner(), halfSize, 10.f);
 
-        menu->setPosition(
-            ModState::getCornerPosition(
-                ModState::getButtonCorner(),
-                halfSize,
-                10.f
-            )
-        );
-
+        menu->setPosition(pos);
         menu->addChild(btn);
         layer->addChild(menu, 100);
     }
@@ -169,11 +237,16 @@ void refreshCornerButtons() {
         char const* nodeMenuId;
     };
 
-    constexpr std::array<Entry, 4> entries = {{
-        {"btn-main", "show-in-main-menu", "right-side-menu"},
-        {"btn-pause", "show-in-pause-menu", "right-button-menu"},
-        {"btn-editor-pause", "show-in-editor-pause", "settings-menu"},
-        {"btn-level-info", "show-in-level-info", "left-side-menu"}
+    constexpr std::array<Entry, 9> entries = {{
+        {"btn-main",          "show-in-main-menu",     "right-side-menu"},
+        {"btn-pause",         "show-in-pause-menu",    "right-button-menu"},
+        {"btn-editor-pause",  "show-in-editor-pause",  "settings-menu"},
+        {"btn-level-info",    "show-in-level-info",    "left-side-menu"},
+        {"btn-level-select",  "show-in-level-select",  nullptr},
+        {"btn-garage",        "show-in-garage",        nullptr},
+        {"btn-level-browser", "show-in-level-browser", nullptr},
+        {"btn-creator",       "show-in-creator",       nullptr},
+        {"btn-edit-level",    "show-in-edit-level",    nullptr}
     }};
 
     for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
@@ -185,7 +258,7 @@ void refreshCornerButtons() {
 
             bool found = child->getChildByID(fullFallbackId) != nullptr;
 
-            if (!found) {
+            if (!found && e.nodeMenuId) {
                 if (auto nodeMenu = child->getChildByID(e.nodeMenuId)) {
                     found = nodeMenu->getChildByID(fullBtnId) != nullptr;
                 }
@@ -206,14 +279,7 @@ void refreshCornerButtons() {
 class $modify(CMMMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
-
-        addOrUpdateMenuButton(
-            this,
-            "btn-main",
-            "show-in-main-menu",
-            "right-side-menu"
-        );
-
+        addOrUpdateMenuButton(this, "btn-main", "show-in-main-menu", "right-side-menu");
         return true;
     }
 };
@@ -221,27 +287,14 @@ class $modify(CMMMenuLayer, MenuLayer) {
 class $modify(CMMPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-
-        addOrUpdateMenuButton(
-            this,
-            "btn-pause",
-            "show-in-pause-menu",
-            "right-button-menu"
-        );
+        addOrUpdateMenuButton(this, "btn-pause", "show-in-pause-menu", "right-button-menu");
     }
 };
 
 class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor)) return false;
-
-        addOrUpdateMenuButton(
-            this,
-            "btn-editor-pause",
-            "show-in-editor-pause",
-            "settings-menu"
-        );
-
+        addOrUpdateMenuButton(this, "btn-editor-pause", "show-in-editor-pause", "settings-menu");
         return true;
     }
 };
@@ -249,15 +302,67 @@ class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
 class $modify(CMMLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
-
-        addOrUpdateMenuButton(
-            this,
-            "btn-level-info",
-            "show-in-level-info",
-            "left-side-menu"
-        );
-
+        addOrUpdateMenuButton(this, "btn-level-info", "show-in-level-info", "left-side-menu");
         return true;
+    }
+
+    void onClone(CCObject* sender) {
+        if (ModState::copyHack()) {
+            this->confirmClone(sender);
+            return;
+        }
+        LevelInfoLayer::onClone(sender);
+    }
+};
+
+class $modify(CMMLevelSelectLayer, LevelSelectLayer) {
+    bool init(int page) {
+        if (!LevelSelectLayer::init(page)) return false;
+        addOrUpdateMenuButton(this, "btn-level-select", "show-in-level-select", nullptr);
+        return true;
+    }
+};
+
+class $modify(CMMGJGarageLayer, GJGarageLayer) {
+    bool init() {
+        if (!GJGarageLayer::init()) return false;
+        addOrUpdateMenuButton(this, "btn-garage", "show-in-garage", nullptr);
+        return true;
+    }
+};
+
+class $modify(CMMLevelBrowserLayer, LevelBrowserLayer) {
+    bool init(GJSearchObject* search) {
+        if (!LevelBrowserLayer::init(search)) return false;
+        addOrUpdateMenuButton(this, "btn-level-browser", "show-in-level-browser", nullptr);
+        return true;
+    }
+};
+
+class $modify(CMMCreatorLayer, CreatorLayer) {
+    bool init() {
+        if (!CreatorLayer::init()) return false;
+        addOrUpdateMenuButton(this, "btn-creator", "show-in-creator", nullptr);
+        return true;
+    }
+};
+
+class $modify(CMMEditLevelLayer, EditLevelLayer) {
+    bool init(GJGameLevel* level) {
+        if (!EditLevelLayer::init(level)) return false;
+        addOrUpdateMenuButton(this, "btn-edit-level", "show-in-edit-level", nullptr);
+        return true;
+    }
+
+    void onShare(CCObject* sender) {
+        if (ModState::verifyHack() && m_level) {
+            bool wasVerified = m_level->m_isVerified.value();
+            m_level->m_isVerified = true;
+            EditLevelLayer::onShare(sender);
+            m_level->m_isVerified = wasVerified;
+            return;
+        }
+        EditLevelLayer::onShare(sender);
     }
 };
 
@@ -368,11 +473,17 @@ class $modify(CMMPlayLayer, PlayLayer) {
             )) {
                 hb->setDeadInAttempt(false);
                 hb->clearTrail();
+                hb->clearInputMarkers();
             }
         }
 
         ReplayBot::onResetLevel(m_isPracticeMode);
         PlayLayer::resetLevel();
+
+        if (ModState::noRespawnBlink()) {
+            if (m_player1) m_player1->setOpacity(255);
+            if (m_player2) m_player2->setOpacity(255);
+        }
     }
 
     CheckpointObject* createCheckpoint() {
@@ -396,6 +507,24 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
 
     void handleButton(bool down, int button, bool isPlayer1) {
         ReplayBot::onHandleButton(down, button, isPlayer1);
+
+        if (ModState::inputIndicator()) {
+            if (auto pl = PlayLayer::get()) {
+                if (pl->m_objectLayer) {
+                    if (auto hb = static_cast<HitboxOverlay*>(
+                        pl->m_objectLayer->getChildByID(
+                            fmt::format("{}/hitbox-overlay", Mod::get()->getID())
+                        )
+                    )) {
+                        PlayerObject* p = isPlayer1 ? pl->m_player1 : pl->m_player2;
+                        if (p) {
+                            hb->addInputMarker(p->getPosition(), down);
+                        }
+                    }
+                }
+            }
+        }
+
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
     }
 
@@ -420,6 +549,32 @@ class $modify(CMMPlayerObject, PlayerObject) {
 
         PlayerObject::playDeathEffect();
     }
+
+    void playSpawnEffect() {
+        if (ModState::noRespawnBlink()) return;
+
+        PlayerObject::playSpawnEffect();
+    }
+};
+
+class $modify(CMMHardStreak, HardStreak) {
+    void updateStroke(float dt) {
+        if (ModState::noWavePulse()) {
+            m_pulseSize = 1.0f;
+        }
+        float origSize = m_waveSize;
+        m_waveSize = origSize * ModState::getWaveThickness();
+        HardStreak::updateStroke(dt);
+        m_waveSize = origSize;
+    }
+};
+
+class $modify(CMMCircleWave, CCCircleWave) {
+    void draw() {
+        if (ModState::noCircles() && PlayLayer::get()) return;
+
+        CCCircleWave::draw();
+    }
 };
 
 class $modify(CMMParticles, CCParticleSystemQuad) {
@@ -432,7 +587,7 @@ class $modify(CMMParticles, CCParticleSystemQuad) {
 
 class $modify(CMMGJGameLevel, GJGameLevel) {
     void savePercentage(int percent, bool isPracticeMode, int clicks, int attempts, bool isChkValid) {
-        if (ModState::safeMode()) return;
+        if (ModState::isSafeModeEffective()) return;
 
         GJGameLevel::savePercentage(
             percent,
@@ -503,11 +658,7 @@ class $modify(CMMScheduler, CCScheduler) {
 
             if (auto ci = static_cast<CCLayerColor*>(pl->getChildByID(ciId))) {
                 if (ModState::cheatIndicator()) {
-                    bool cheating =
-                        ModState::noclip()
-                        || (ModState::speedhack()
-                            && std::abs(ModState::getSpeedMultiplier() - 1.0f) > 0.01f)
-                        || ReplayBot::getMode() == ReplayBot::Mode::Play;
+                    bool cheating = ModState::isAnyCheatActive();
 
                     ci->setColor(
                         cheating
