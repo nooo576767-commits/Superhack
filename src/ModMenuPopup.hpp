@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <Geode/Geode.hpp>
@@ -57,6 +58,7 @@ protected:
     void onToggleCheckpointSync(CCObject* sender);
     void onReplaySave(CCObject* sender);
     void onReplayLoad(CCObject* sender);
+    void onOpenMacroManager(CCObject* sender);
     void onReplayClear(CCObject* sender);
 
     // Visual tab
