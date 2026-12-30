@@ -269,4 +269,68 @@ namespace ReplayBot {
         return true;
     }
 
-    bool deleteNamed(
+    bool deleteNamed(std::string const& rawName) {
+        std::string name = sanitizeName(rawName);
+        auto names = readIndexNames();
+        auto oldSize = names.size();
+        std::erase(names, name);
+        if (names.size() == oldSize) return false;
+
+        writeIndexNames(names);
+        (void)utils::file::writeString(getMacroPath(name), "");
+        g_lastStatus = fmt::format("Deleted {}.shreplay", name);
+        return true;
+    }
+
+    std::vector<MacroInfo> listMacros() {
+        std::vector<MacroInfo> out;
+        auto names = readIndexNames();
+
+        for (auto const& name : names) {
+            auto res = utils::file::readString(getMacroPath(name));
+            if (!res || res.unwrap().empty()) continue;
+
+            MacroInfo info;
+            info.name = name;
+            std::istringstream in(res.unwrap());
+            std::string line;
+            size_t counted = 0;
+
+            while (std::getline(in, line)) {
+                if (line.starts_with("level=")) {
+                    info.levelId = std::atoi(line.substr(6).c_str());
+                } else if (line.starts_with("actions=")) {
+                    info.actionCount = static_cast<size_t>(std::strtoull(line.substr(8).c_str(), nullptr, 10));
+                } else if (!line.empty() && line != "SHR1") {
+                    ++counted;
+                }
+            }
+            if (info.actionCount == 0) info.actionCount = counted;
+            out.push_back(info);
+        }
+        return out;
+    }
+
+    bool saveCurrentLevel() {
+        if (!PlayLayer::get()) {
+            g_lastStatus = "Open a level first";
+            return false;
+        }
+        return saveNamed(fmt::format("level_{}", getCurrentLevelId()));
+    }
+
+    bool loadCurrentLevel() {
+        if (!PlayLayer::get()) {
+            g_lastStatus = "Open a level first";
+            return false;
+        }
+        return loadNamed(fmt::format("level_{}", getCurrentLevelId()));
+    }
+
+    std::string getStatusText() {
+        if (g_mode == Mode::Play && !g_actions.empty()) {
+            return fmt::format("PLAY {}/{} • {}", g_playIndex, g_actions.size(), g_lastStatus);
+        }
+        return g_lastStatus;
+    }
+}
