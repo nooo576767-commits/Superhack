@@ -121,6 +121,16 @@ namespace ModState {
         return getBool("hitbox-on-death");
     }
 
+    inline bool hitboxTrail() {
+        return getBool("hitbox-trail");
+    }
+
+    // Cheat indicator
+
+    inline bool cheatIndicator() {
+        return getBool("cheat-indicator", true);
+    }
+
     inline int getHitboxColorIndex(
         std::string_view key,
         int fallback
