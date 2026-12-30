@@ -3,6 +3,12 @@
     "gd": {
         "android": "2.2091"
     },
+    "dependencies": {
+        "geode.node-ids": {
+            "version": ">=1.25.1",
+            "importance": "recommended"
+        }
+    },
     "id": "special.superhack",
     "name": "Superhack",
     "version": "v1.1.0",
