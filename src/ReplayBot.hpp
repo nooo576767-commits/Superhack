@@ -3,6 +3,7 @@
 #include <Geode/Geode.hpp>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace geode::prelude;
@@ -27,7 +28,7 @@ namespace ReplayBot {
     extern uint64_t g_currentTick;
     extern size_t g_playIndex;
     extern std::vector<Action> g_actions;
-    extern std::vector<uint64_t> g_checkpointTicks;
+    extern std::vector<std::pair<CheckpointObject*, uint64_t>> g_checkpoints;
     extern std::string g_lastStatus;
 
     Mode getMode();
@@ -36,9 +37,11 @@ namespace ReplayBot {
     bool isCheckpointSyncEnabled();
     void setCheckpointSync(bool enabled);
 
+    void onEnterLevel();
     void onResetLevel(bool isPracticeMode);
-    void onCreateCheckpoint();
-    void onLoadCheckpoint();
+    void onCreateCheckpoint(CheckpointObject* cp);
+    void onRemoveCheckpoint(bool first);
+    void onLoadCheckpoint(CheckpointObject* cp);
     void onHandleButton(bool down, int button, bool isPlayer1);
     void onProcessTick(GJBaseGameLayer* layer);
 
