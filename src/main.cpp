@@ -69,6 +69,7 @@ namespace {
         box->setAnchorPoint({0.5f, 0.5f});
 
         constexpr float t = 1.f;
+
         auto top = CCLayerColor::create({accent.r, accent.g, accent.b, 200}, boxSize, t);
         top->setPosition({0.f, boxSize - t});
         box->addChild(top);
@@ -106,7 +107,6 @@ namespace {
         auto fullBtnId = fmt::format("{}/{}", Mod::get()->getID(), idSuffix);
         auto fullFallbackId = fmt::format("{}/{}-menu", Mod::get()->getID(), idSuffix);
 
-        // Clean up previous Node-ID button or fallback corner menu
         if (targetNodeMenuId) {
             if (auto nodeMenu = layer->getChildByID(targetNodeMenuId)) {
                 if (auto oldBtn = nodeMenu->getChildByID(fullBtnId)) {
@@ -115,6 +115,7 @@ namespace {
                 }
             }
         }
+
         if (auto oldMenu = layer->getChildByID(fullFallbackId)) {
             oldMenu->removeFromParent();
         }
@@ -122,14 +123,15 @@ namespace {
         if (!ModState::shouldShowButton(settingKey)) return;
 
         auto btnNode = createSharpButtonNode();
+
         auto btn = CCMenuItemSpriteExtra::create(
             btnNode,
             &g_launcher,
             menu_selector(MenuLauncher::onOpenMenu)
         );
+
         btn->setID(fullBtnId);
 
-        // Prefer snapping into RobTop's Node ID menu if present
         if (targetNodeMenuId) {
             if (auto nodeMenu = layer->getChildByID(targetNodeMenuId)) {
                 nodeMenu->addChild(btn);
@@ -138,11 +140,19 @@ namespace {
             }
         }
 
-        // Fallback to corner coordinates if Node IDs isn't loaded
         auto menu = CCMenu::create();
         menu->setID(fullFallbackId);
+
         float halfSize = 14.f * ModState::getButtonScale();
-        menu->setPosition(ModState::getCornerPosition(ModState::getButtonCorner(), halfSize, 10.f));
+
+        menu->setPosition(
+            ModState::getCornerPosition(
+                ModState::getButtonCorner(),
+                halfSize,
+                10.f
+            )
+        );
+
         menu->addChild(btn);
         layer->addChild(menu, 100);
     }
@@ -160,19 +170,21 @@ void refreshCornerButtons() {
     };
 
     constexpr std::array<Entry, 4> entries = {{
-        {"btn-main",         "show-in-main-menu",    "right-side-menu"},
-        {"btn-pause",        "show-in-pause-menu",   "right-button-menu"},
+        {"btn-main", "show-in-main-menu", "right-side-menu"},
+        {"btn-pause", "show-in-pause-menu", "right-button-menu"},
         {"btn-editor-pause", "show-in-editor-pause", "settings-menu"},
-        {"btn-level-info",   "show-in-level-info",   "left-side-menu"}
+        {"btn-level-info", "show-in-level-info", "left-side-menu"}
     }};
 
     for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
         if (!child) continue;
+
         for (auto const& e : entries) {
             auto fullBtnId = fmt::format("{}/{}", Mod::get()->getID(), e.idSuffix);
             auto fullFallbackId = fmt::format("{}/{}-menu", Mod::get()->getID(), e.idSuffix);
 
             bool found = child->getChildByID(fullFallbackId) != nullptr;
+
             if (!found) {
                 if (auto nodeMenu = child->getChildByID(e.nodeMenuId)) {
                     found = nodeMenu->getChildByID(fullBtnId) != nullptr;
@@ -180,7 +192,12 @@ void refreshCornerButtons() {
             }
 
             if (found) {
-                addOrUpdateMenuButton(child, e.idSuffix, e.settingKey, e.nodeMenuId);
+                addOrUpdateMenuButton(
+                    child,
+                    e.idSuffix,
+                    e.settingKey,
+                    e.nodeMenuId
+                );
             }
         }
     }
@@ -189,7 +206,14 @@ void refreshCornerButtons() {
 class $modify(CMMMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
-        addOrUpdateMenuButton(this, "btn-main", "show-in-main-menu", "right-side-menu");
+
+        addOrUpdateMenuButton(
+            this,
+            "btn-main",
+            "show-in-main-menu",
+            "right-side-menu"
+        );
+
         return true;
     }
 };
@@ -197,14 +221,27 @@ class $modify(CMMMenuLayer, MenuLayer) {
 class $modify(CMMPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-        addOrUpdateMenuButton(this, "btn-pause", "show-in-pause-menu", "right-button-menu");
+
+        addOrUpdateMenuButton(
+            this,
+            "btn-pause",
+            "show-in-pause-menu",
+            "right-button-menu"
+        );
     }
 };
 
 class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor)) return false;
-        addOrUpdateMenuButton(this, "btn-editor-pause", "show-in-editor-pause", "settings-menu");
+
+        addOrUpdateMenuButton(
+            this,
+            "btn-editor-pause",
+            "show-in-editor-pause",
+            "settings-menu"
+        );
+
         return true;
     }
 };
@@ -212,12 +249,20 @@ class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
 class $modify(CMMLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
-        addOrUpdateMenuButton(this, "btn-level-info", "show-in-level-info", "left-side-menu");
+
+        addOrUpdateMenuButton(
+            this,
+            "btn-level-info",
+            "show-in-level-info",
+            "left-side-menu"
+        );
+
         return true;
     }
 };
 
 class $modify(CMMPlayLayer, PlayLayer) {
+
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
 
@@ -234,7 +279,12 @@ class $modify(CMMPlayLayer, PlayLayer) {
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
 
-        auto tint = CCLayerColor::create({255, 45, 55, 0}, winSize.width, winSize.height);
+        auto tint = CCLayerColor::create(
+            {255, 45, 55, 0},
+            winSize.width,
+            winSize.height
+        );
+
         tint->setID(fmt::format("{}/noclip-tint", Mod::get()->getID()));
         this->addChild(tint, 190);
 
@@ -259,24 +309,33 @@ class $modify(CMMPlayLayer, PlayLayer) {
         g_noclipWasInHazard = false;
         g_deathTintAlpha = 0.f;
 
+        ReplayBot::onEnterLevel();
+
         return true;
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
         if (ModState::noclip() && obj != m_anticheatSpike) {
             g_noclipHitThisFrame = true;
+
             if (!g_noclipWasInHazard) {
                 ++g_noclipDeathCount;
                 g_noclipWasInHazard = true;
             }
+
             if (ModState::noclipDeathTint()) {
                 g_deathTintAlpha = 95.f;
             }
+
             return;
         }
 
         if (m_objectLayer) {
-            if (auto hb = static_cast<HitboxOverlay*>(m_objectLayer->getChildByID(fmt::format("{}/hitbox-overlay", Mod::get()->getID())))) {
+            if (auto hb = static_cast<HitboxOverlay*>(
+                m_objectLayer->getChildByID(
+                    fmt::format("{}/hitbox-overlay", Mod::get()->getID())
+                )
+            )) {
                 hb->setDeadInAttempt(true);
             }
         }
@@ -289,6 +348,7 @@ class $modify(CMMPlayLayer, PlayLayer) {
             this->resetLevel();
             return;
         }
+
         PlayLayer::delayedResetLevel();
     }
 
@@ -301,7 +361,11 @@ class $modify(CMMPlayLayer, PlayLayer) {
         g_deathTintAlpha = 0.f;
 
         if (m_objectLayer) {
-            if (auto hb = static_cast<HitboxOverlay*>(m_objectLayer->getChildByID(fmt::format("{}/hitbox-overlay", Mod::get()->getID())))) {
+            if (auto hb = static_cast<HitboxOverlay*>(
+                m_objectLayer->getChildByID(
+                    fmt::format("{}/hitbox-overlay", Mod::get()->getID())
+                )
+            )) {
                 hb->setDeadInAttempt(false);
                 hb->clearTrail();
             }
@@ -313,17 +377,23 @@ class $modify(CMMPlayLayer, PlayLayer) {
 
     CheckpointObject* createCheckpoint() {
         auto cp = PlayLayer::createCheckpoint();
-        ReplayBot::onCreateCheckpoint();
+        ReplayBot::onCreateCheckpoint(cp);
         return cp;
     }
 
+    void removeCheckpoint(bool first) {
+        ReplayBot::onRemoveCheckpoint(first);
+        PlayLayer::removeCheckpoint(first);
+    }
+
     void loadFromCheckpoint(CheckpointObject* cp) {
-        ReplayBot::onLoadCheckpoint();
+        ReplayBot::onLoadCheckpoint(cp);
         PlayLayer::loadFromCheckpoint(cp);
     }
 };
 
 class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
+
     void handleButton(bool down, int button, bool isPlayer1) {
         ReplayBot::onHandleButton(down, button, isPlayer1);
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
@@ -333,11 +403,13 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
         if (!isHalfTick) {
             ReplayBot::onProcessTick(this);
         }
+
         GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
     }
 
     void shakeCamera(float duration, float strength, float interval) {
         if (ModState::noShake()) return;
+
         GJBaseGameLayer::shakeCamera(duration, strength, interval);
     }
 };
@@ -345,6 +417,7 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
 class $modify(CMMPlayerObject, PlayerObject) {
     void playDeathEffect() {
         if (ModState::noDeathEffect()) return;
+
         PlayerObject::playDeathEffect();
     }
 };
@@ -352,6 +425,7 @@ class $modify(CMMPlayerObject, PlayerObject) {
 class $modify(CMMParticles, CCParticleSystemQuad) {
     void draw() {
         if (ModState::noParticles() && PlayLayer::get()) return;
+
         CCParticleSystemQuad::draw();
     }
 };
@@ -359,57 +433,88 @@ class $modify(CMMParticles, CCParticleSystemQuad) {
 class $modify(CMMGJGameLevel, GJGameLevel) {
     void savePercentage(int percent, bool isPracticeMode, int clicks, int attempts, bool isChkValid) {
         if (ModState::safeMode()) return;
-        GJGameLevel::savePercentage(percent, isPracticeMode, clicks, attempts, isChkValid);
+
+        GJGameLevel::savePercentage(
+            percent,
+            isPracticeMode,
+            clicks,
+            attempts,
+            isChkValid
+        );
     }
 };
 
 class $modify(CMMGameManager, GameManager) {
+
     bool isIconUnlocked(int id, IconType type) {
         if (ModState::unlockIcons()) return true;
+
         return GameManager::isIconUnlocked(id, type);
     }
 
     bool isColorUnlocked(int id, UnlockType type) {
         if (ModState::unlockColors()) return true;
+
         return GameManager::isColorUnlocked(id, type);
     }
 };
 
 class $modify(CMMScheduler, CCScheduler) {
+
     void update(float dt) {
         bool inLevel = PlayLayer::get() != nullptr;
         bool speedActive = ModState::speedhack() && inLevel;
-        float mult = speedActive ? ModState::getSpeedMultiplier() : 1.0f;
+
+        float mult = speedActive
+            ? ModState::getSpeedMultiplier()
+            : 1.0f;
 
         if (speedActive) {
             dt *= mult;
         }
 
-        setAudioPitch((speedActive && ModState::speedhackAudio()) ? mult : 1.0f);
+        setAudioPitch(
+            (speedActive && ModState::speedhackAudio())
+                ? mult
+                : 1.0f
+        );
 
-        // Process the game frame FIRST so HUD & hitboxes never lag behind.
         CCScheduler::update(dt);
 
         if (auto pl = PlayLayer::get()) {
+
             auto hudId = fmt::format("{}/physics-hud", Mod::get()->getID());
+
             if (auto hud = static_cast<PhysicsHUD*>(pl->getChildByID(hudId))) {
                 hud->refreshFromPlayLayer(pl);
             }
 
             auto hbId = fmt::format("{}/hitbox-overlay", Mod::get()->getID());
+
             if (pl->m_objectLayer) {
-                if (auto hb = static_cast<HitboxOverlay*>(pl->m_objectLayer->getChildByID(hbId))) {
+                if (auto hb = static_cast<HitboxOverlay*>(
+                    pl->m_objectLayer->getChildByID(hbId)
+                )) {
                     hb->refreshFromPlayLayer(pl);
                 }
             }
 
             auto ciId = fmt::format("{}/cheat-indicator", Mod::get()->getID());
+
             if (auto ci = static_cast<CCLayerColor*>(pl->getChildByID(ciId))) {
                 if (ModState::cheatIndicator()) {
-                    bool cheating = ModState::noclip()
-                        || (ModState::speedhack() && std::abs(ModState::getSpeedMultiplier() - 1.0f) > 0.01f)
+                    bool cheating =
+                        ModState::noclip()
+                        || (ModState::speedhack()
+                            && std::abs(ModState::getSpeedMultiplier() - 1.0f) > 0.01f)
                         || ReplayBot::getMode() == ReplayBot::Mode::Play;
-                    ci->setColor(cheating ? ccColor3B{235, 70, 75} : ccColor3B{70, 225, 110});
+
+                    ci->setColor(
+                        cheating
+                            ? ccColor3B{235, 70, 75}
+                            : ccColor3B{70, 225, 110}
+                    );
+
                     ci->setVisible(true);
                 } else {
                     ci->setVisible(false);
@@ -418,38 +523,58 @@ class $modify(CMMScheduler, CCScheduler) {
 
             if (ModState::noclip()) {
                 ++g_noclipTotalFrames;
+
                 if (g_noclipHitThisFrame) {
                     ++g_noclipHitFrames;
                 } else {
                     g_noclipWasInHazard = false;
                 }
+
                 g_noclipHitThisFrame = false;
             }
 
             auto tintId = fmt::format("{}/noclip-tint", Mod::get()->getID());
+
             if (auto tint = static_cast<CCLayerColor*>(pl->getChildByID(tintId))) {
                 if (g_deathTintAlpha > 0.f) {
-                    g_deathTintAlpha = std::max(0.f, g_deathTintAlpha - dt * 380.f);
+                    g_deathTintAlpha = std::max(
+                        0.f,
+                        g_deathTintAlpha - dt * 380.f
+                    );
                 }
+
                 tint->setOpacity(static_cast<GLubyte>(g_deathTintAlpha));
             }
 
             auto ncId = fmt::format("{}/noclip-hud", Mod::get()->getID());
+
             if (auto ncLabel = static_cast<CCLabelBMFont*>(pl->getChildByID(ncId))) {
                 bool showAcc = ModState::noclip() && ModState::noclipAccuracy();
-                bool showD   = ModState::noclip() && ModState::noclipDeaths();
+                bool showD = ModState::noclip() && ModState::noclipDeaths();
+
                 if (showAcc || showD) {
                     float acc = (g_noclipTotalFrames > 0)
-                        ? (100.f * static_cast<float>(g_noclipTotalFrames - g_noclipHitFrames) / static_cast<float>(g_noclipTotalFrames))
+                        ? (
+                            100.f
+                            * static_cast<float>(g_noclipTotalFrames - g_noclipHitFrames)
+                            / static_cast<float>(g_noclipTotalFrames)
+                        )
                         : 100.f;
+
                     std::string text;
+
                     if (showAcc && showD) {
-                        text = fmt::format("{:.2f}% | {} deaths", acc, g_noclipDeathCount);
+                        text = fmt::format(
+                            "{:.2f}% | {} deaths",
+                            acc,
+                            g_noclipDeathCount
+                        );
                     } else if (showAcc) {
                         text = fmt::format("{:.2f}%", acc);
                     } else {
                         text = fmt::format("{} deaths", g_noclipDeathCount);
                     }
+
                     ncLabel->setString(text.c_str());
                     ncLabel->setVisible(true);
                 } else {
