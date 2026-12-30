@@ -5,6 +5,10 @@
 #include <array>
 #include <cmath>
 
+namespace {
+    constexpr size_t MAX_TRAIL_FRAMES = 18;
+}
+
 HitboxOverlay* HitboxOverlay::create() {
     auto ret = new HitboxOverlay();
 
@@ -35,11 +39,17 @@ void HitboxOverlay::setDeadInAttempt(bool dead) {
     m_deadInAttempt = dead;
 }
 
+void HitboxOverlay::clearTrail() {
+    m_p1Trail.clear();
+    m_p2Trail.clear();
+}
+
 void HitboxOverlay::drawRect(
     CCRect const& r,
     ccColor3B color,
     bool filled,
-    float borderW
+    float borderW,
+    float alphaScale
 ) {
     if (
         !m_draw ||
@@ -66,7 +76,7 @@ void HitboxOverlay::drawRect(
             color.r / 255.f,
             color.g / 255.f,
             color.b / 255.f,
-            0.28f
+            0.28f * alphaScale
         }
         : ccColor4F{0.f, 0.f, 0.f, 0.f};
 
@@ -74,7 +84,7 @@ void HitboxOverlay::drawRect(
         color.r / 255.f,
         color.g / 255.f,
         color.b / 255.f,
-        0.92f
+        0.92f * alphaScale
     };
 
     m_draw->drawPolygon(
@@ -92,13 +102,16 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
 
     m_draw->clear();
 
-    if (!pl || !ModState::showHitboxes())
+    if (!pl || !ModState::showHitboxes()) {
+        this->clearTrail();
         return;
+    }
 
     if (ModState::hitboxOnDeath() && !m_deadInAttempt)
         return;
 
     bool filled = ModState::hitboxFill();
+    bool showTrail = ModState::hitboxTrail();
 
     auto hazardCol = ModState::getHitboxHazardColor();
     auto solidCol = ModState::getHitboxSolidColor();
@@ -113,8 +126,11 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
             if (!obj || !obj->isVisible())
                 continue;
 
-            if (std::abs(obj->getPositionX() - centerX) > 420.f)
+            if (
+                std::abs(obj->getPositionX() - centerX) > 420.f
+            ) {
                 continue;
+            }
 
             auto type = obj->m_objectType;
 
@@ -143,6 +159,62 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
         }
     }
 
+    // Player hitbox trail
+
+    if (showTrail) {
+        if (pl->m_player1 && !m_deadInAttempt) {
+            m_p1Trail.push_back(
+                pl->m_player1->getObjectRect()
+            );
+
+            if (m_p1Trail.size() > MAX_TRAIL_FRAMES)
+                m_p1Trail.pop_front();
+        }
+
+        if (
+            pl->m_gameState.m_isDualMode &&
+            pl->m_player2 &&
+            !m_deadInAttempt
+        ) {
+            m_p2Trail.push_back(
+                pl->m_player2->getObjectRect()
+            );
+
+            if (m_p2Trail.size() > MAX_TRAIL_FRAMES)
+                m_p2Trail.pop_front();
+        }
+
+        auto drawTrail = [&](std::deque<CCRect> const& trail) {
+            size_t n = trail.size();
+
+            for (size_t i = 0; i < n; ++i) {
+                float fade = 0.12f + 0.50f *
+                    (
+                        static_cast<float>(i + 1) /
+                        static_cast<float>(n)
+                    );
+
+                this->drawRect(
+                    trail[i],
+                    playerCol,
+                    false,
+                    0.8f,
+                    fade
+                );
+            }
+        };
+
+        drawTrail(m_p1Trail);
+
+        if (pl->m_gameState.m_isDualMode)
+            drawTrail(m_p2Trail);
+    }
+    else {
+        this->clearTrail();
+    }
+
+    // Current player hitboxes
+
     if (pl->m_player1) {
         this->drawRect(
             pl->m_player1->getObjectRect(),
@@ -152,7 +224,10 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
         );
     }
 
-    if (pl->m_gameState.m_isDualMode && pl->m_player2) {
+    if (
+        pl->m_gameState.m_isDualMode &&
+        pl->m_player2
+    ) {
         this->drawRect(
             pl->m_player2->getObjectRect(),
             playerCol,
