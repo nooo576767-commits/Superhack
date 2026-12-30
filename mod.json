@@ -11,9 +11,9 @@
     },
     "id": "special.superhack",
     "name": "Superhack",
-    "version": "v1.2.0",
+    "version": "v1.3.0",
     "developer": "Special",
-    "description": "Sharp, translucent mod menu for Android with corner button, Replay Bot, and Speedhack audio sync.",
+    "description": "Sharp, translucent mod menu for Android with Auto Safe Mode, Editor Hacks, Replay Input Editor, Input Indicator, and Speedhack audio sync.",
     "settings": {
         "show-in-main-menu": {
             "name": "Show in Main Menu",
@@ -36,6 +36,36 @@
         "show-in-level-info": {
             "name": "Show in Level Info",
             "description": "Show the menu button on level info screens.",
+            "type": "bool",
+            "default": true
+        },
+        "show-in-level-select": {
+            "name": "Show in Level Select",
+            "description": "Show the menu button on the main level select screen.",
+            "type": "bool",
+            "default": true
+        },
+        "show-in-garage": {
+            "name": "Show in Garage",
+            "description": "Show the menu button in the icon kit / garage.",
+            "type": "bool",
+            "default": true
+        },
+        "show-in-level-browser": {
+            "name": "Show in Level Browser",
+            "description": "Show the menu button in the level browser and editor level list.",
+            "type": "bool",
+            "default": true
+        },
+        "show-in-creator": {
+            "name": "Show in Creator Menu",
+            "description": "Show the menu button in the creator menu.",
+            "type": "bool",
+            "default": true
+        },
+        "show-in-edit-level": {
+            "name": "Show in Edit Level",
+            "description": "Show the menu button on your level's edit/info screen.",
             "type": "bool",
             "default": true
         }
