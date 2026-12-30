@@ -95,12 +95,28 @@ namespace {
         return box;
     }
 
-    void addOrUpdateCornerButton(CCNode* layer, char const* idSuffix, char const* settingKey) {
+    void addOrUpdateMenuButton(
+        CCNode* layer,
+        char const* idSuffix,
+        char const* settingKey,
+        char const* targetNodeMenuId
+    ) {
         if (!layer) return;
 
-        auto fullMenuId = fmt::format("{}/{}", Mod::get()->getID(), idSuffix);
-        if (auto old = layer->getChildByID(fullMenuId)) {
-            old->removeFromParent();
+        auto fullBtnId = fmt::format("{}/{}", Mod::get()->getID(), idSuffix);
+        auto fullFallbackId = fmt::format("{}/{}-menu", Mod::get()->getID(), idSuffix);
+
+        // Clean up previous Node-ID button or fallback corner menu
+        if (targetNodeMenuId) {
+            if (auto nodeMenu = layer->getChildByID(targetNodeMenuId)) {
+                if (auto oldBtn = nodeMenu->getChildByID(fullBtnId)) {
+                    oldBtn->removeFromParent();
+                    nodeMenu->updateLayout();
+                }
+            }
+        }
+        if (auto oldMenu = layer->getChildByID(fullFallbackId)) {
+            oldMenu->removeFromParent();
         }
 
         if (!ModState::shouldShowButton(settingKey)) return;
@@ -111,15 +127,23 @@ namespace {
             &g_launcher,
             menu_selector(MenuLauncher::onOpenMenu)
         );
-        btn->setID(fmt::format("{}/corner-btn", Mod::get()->getID()));
+        btn->setID(fullBtnId);
 
+        // Prefer snapping into RobTop's Node ID menu if present
+        if (targetNodeMenuId) {
+            if (auto nodeMenu = layer->getChildByID(targetNodeMenuId)) {
+                nodeMenu->addChild(btn);
+                nodeMenu->updateLayout();
+                return;
+            }
+        }
+
+        // Fallback to corner coordinates if Node IDs isn't loaded
         auto menu = CCMenu::create();
-        menu->setID(fullMenuId);
-
+        menu->setID(fullFallbackId);
         float halfSize = 14.f * ModState::getButtonScale();
         menu->setPosition(ModState::getCornerPosition(ModState::getButtonCorner(), halfSize, 10.f));
         menu->addChild(btn);
-
         layer->addChild(menu, 100);
     }
 
@@ -132,21 +156,31 @@ void refreshCornerButtons() {
     struct Entry {
         char const* idSuffix;
         char const* settingKey;
+        char const* nodeMenuId;
     };
 
     constexpr std::array<Entry, 4> entries = {{
-        {"corner-menu-main",         "show-in-main-menu"},
-        {"corner-menu-pause",        "show-in-pause-menu"},
-        {"corner-menu-editor-pause", "show-in-editor-pause"},
-        {"corner-menu-level-info",   "show-in-level-info"}
+        {"btn-main",         "show-in-main-menu",    "right-side-menu"},
+        {"btn-pause",        "show-in-pause-menu",   "right-button-menu"},
+        {"btn-editor-pause", "show-in-editor-pause", "settings-menu"},
+        {"btn-level-info",   "show-in-level-info",   "left-side-menu"}
     }};
 
     for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
         if (!child) continue;
         for (auto const& e : entries) {
-            auto fullId = fmt::format("{}/{}", Mod::get()->getID(), e.idSuffix);
-            if (child->getChildByID(fullId)) {
-                addOrUpdateCornerButton(child, e.idSuffix, e.settingKey);
+            auto fullBtnId = fmt::format("{}/{}", Mod::get()->getID(), e.idSuffix);
+            auto fullFallbackId = fmt::format("{}/{}-menu", Mod::get()->getID(), e.idSuffix);
+
+            bool found = child->getChildByID(fullFallbackId) != nullptr;
+            if (!found) {
+                if (auto nodeMenu = child->getChildByID(e.nodeMenuId)) {
+                    found = nodeMenu->getChildByID(fullBtnId) != nullptr;
+                }
+            }
+
+            if (found) {
+                addOrUpdateMenuButton(child, e.idSuffix, e.settingKey, e.nodeMenuId);
             }
         }
     }
@@ -155,7 +189,7 @@ void refreshCornerButtons() {
 class $modify(CMMMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
-        addOrUpdateCornerButton(this, "corner-menu-main", "show-in-main-menu");
+        addOrUpdateMenuButton(this, "btn-main", "show-in-main-menu", "right-side-menu");
         return true;
     }
 };
@@ -163,14 +197,14 @@ class $modify(CMMMenuLayer, MenuLayer) {
 class $modify(CMMPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-        addOrUpdateCornerButton(this, "corner-menu-pause", "show-in-pause-menu");
+        addOrUpdateMenuButton(this, "btn-pause", "show-in-pause-menu", "right-button-menu");
     }
 };
 
 class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
     bool init(LevelEditorLayer* editor) {
         if (!EditorPauseLayer::init(editor)) return false;
-        addOrUpdateCornerButton(this, "corner-menu-editor-pause", "show-in-editor-pause");
+        addOrUpdateMenuButton(this, "btn-editor-pause", "show-in-editor-pause", "settings-menu");
         return true;
     }
 };
@@ -178,7 +212,7 @@ class $modify(CMMEditorPauseLayer, EditorPauseLayer) {
 class $modify(CMMLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
-        addOrUpdateCornerButton(this, "corner-menu-level-info", "show-in-level-info");
+        addOrUpdateMenuButton(this, "btn-level-info", "show-in-level-info", "left-side-menu");
         return true;
     }
 };
