@@ -72,7 +72,7 @@ namespace {
         void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
             if (ModState::freeMoveButton()) {
                 CCPoint cur = touch->getLocation();
-                float dist = cur.getDistance(m_touchStart);
+                float dist = ccpDistance(cur, m_touchStart);
                 if (dist > 6.f || m_dragging) {
                     m_dragging = true;
                     auto winSize = CCDirector::sharedDirector()->getWinSize();
@@ -356,10 +356,13 @@ class $modify(CMMEditLevelLayer, EditLevelLayer) {
 
     void onShare(CCObject* sender) {
         if (ModState::verifyHack() && m_level) {
-            bool wasVerified = m_level->m_isVerified.value();
-            m_level->m_isVerified = true;
+            int wasVerified = m_level->m_isVerified.value();
+            bool wasVerifiedRaw = m_level->m_isVerifiedRaw;
+            m_level->m_isVerified = 1;
+            m_level->m_isVerifiedRaw = true;
             EditLevelLayer::onShare(sender);
             m_level->m_isVerified = wasVerified;
+            m_level->m_isVerifiedRaw = wasVerifiedRaw;
             return;
         }
         EditLevelLayer::onShare(sender);
