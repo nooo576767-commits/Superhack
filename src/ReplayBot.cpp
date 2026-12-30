@@ -2,6 +2,7 @@
 #include "ModState.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <fmt/format.h>
 #include <sstream>
 
@@ -15,16 +16,27 @@ namespace ReplayBot {
     std::vector<std::pair<CheckpointObject*, uint64_t>> g_checkpoints;
     std::string g_lastStatus = "Ready";
 
-    static asp::fs::Path getReplayPath() {
-        int levelId = 0;
-        if (auto pl = PlayLayer::get()) {
-            if (pl->m_level) {
-                levelId = pl->m_level->m_levelID.value();
-            }
-        }
+    static asp::fs::Path getReplaysDir() {
         auto dir = Mod::get()->getSaveDir() / "replays";
         (void)utils::file::createDirectoryAll(dir);
-        return dir / fmt::format("level_{}.txt", levelId);
+        return dir;
+    }
+
+    static asp::fs::Path getIndexPath() {
+        return getReplaysDir() / "index.txt";
+    }
+
+    static asp::fs::Path getMacroPath(std::string const& cleanName) {
+        return getReplaysDir() / fmt::format("{}.shreplay", cleanName);
+    }
+
+    static int getCurrentLevelId() {
+        if (auto pl = PlayLayer::get()) {
+            if (pl->m_level) {
+                return pl->m_level->m_levelID.value();
+            }
+        }
+        return 0;
     }
 
     static void trimToTick(uint64_t cpTick) {
@@ -33,6 +45,44 @@ namespace ReplayBot {
             return a.tick > cpTick;
         });
         g_lastStatus = fmt::format("REC cp@{} ({})", cpTick, g_actions.size());
+    }
+
+    static std::vector<std::string> readIndexNames() {
+        std::vector<std::string> names;
+        auto res = utils::file::readString(getIndexPath());
+        if (!res) return names;
+
+        std::istringstream in(res.unwrap());
+        std::string line;
+        while (std::getline(in, line)) {
+            auto clean = sanitizeName(line);
+            if (!clean.empty() && std::find(names.begin(), names.end(), clean) == names.end()) {
+                names.push_back(clean);
+            }
+        }
+        return names;
+    }
+
+    static void writeIndexNames(std::vector<std::string> const& names) {
+        std::ostringstream out;
+        for (auto const& n : names) {
+            out << n << '\n';
+        }
+        (void)utils::file::writeString(getIndexPath(), out.str());
+    }
+
+    std::string sanitizeName(std::string const& raw) {
+        std::string out;
+        out.reserve(raw.size());
+        for (unsigned char c : raw) {
+            if (std::isalnum(c) || c == '_' || c == '-') {
+                out.push_back(static_cast<char>(c));
+            } else if (c == ' ') {
+                out.push_back('_');
+            }
+        }
+        if (out.size() > 32) out.resize(32);
+        return out;
     }
 
     Mode getMode() {
@@ -151,55 +201,72 @@ namespace ReplayBot {
         g_lastStatus = "Cleared";
     }
 
-    bool saveCurrentLevel() {
-        if (!PlayLayer::get()) {
-            g_lastStatus = "Open a level first";
-            return false;
+    bool saveNamed(std::string const& rawName) {
+        std::string name = sanitizeName(rawName);
+        if (name.empty()) {
+            name = fmt::format("level_{}", getCurrentLevelId());
         }
+
         std::ostringstream out;
+        out << "SHR1\n";
+        out << "level=" << getCurrentLevelId() << '\n';
+        out << "actions=" << g_actions.size() << '\n';
         for (auto const& a : g_actions) {
             out << a.tick << ' ' << (a.down ? 1 : 0) << ' ' << a.button << ' ' << (a.player1 ? 1 : 0) << '\n';
         }
-        auto res = utils::file::writeString(getReplayPath(), out.str());
-        if (res) {
-            g_lastStatus = fmt::format("Saved {} actions", g_actions.size());
-            return true;
+
+        auto res = utils::file::writeString(getMacroPath(name), out.str());
+        if (!res) {
+            g_lastStatus = "Save failed";
+            return false;
         }
-        g_lastStatus = "Save failed";
-        return false;
+
+        auto names = readIndexNames();
+        if (std::find(names.begin(), names.end(), name) == names.end()) {
+            names.push_back(name);
+            writeIndexNames(names);
+        }
+
+        g_lastStatus = fmt::format("Saved {}.shreplay ({})", name, g_actions.size());
+        return true;
     }
 
-    bool loadCurrentLevel() {
-        if (!PlayLayer::get()) {
-            g_lastStatus = "Open a level first";
-            return false;
+    bool loadNamed(std::string const& rawName) {
+        std::string name = sanitizeName(rawName);
+        if (name.empty()) {
+            name = fmt::format("level_{}", getCurrentLevelId());
         }
-        auto res = utils::file::readString(getReplayPath());
+
+        auto res = utils::file::readString(getMacroPath(name));
         if (!res) {
-            g_lastStatus = "No saved replay";
+            g_lastStatus = "Replay not found";
             return false;
         }
+
         std::vector<Action> loaded;
         std::istringstream in(res.unwrap());
-        uint64_t tick = 0;
-        int down = 0;
-        int button = 1;
-        int p1 = 1;
-        while (in >> tick >> down >> button >> p1) {
-            loaded.push_back({tick, down != 0, button, p1 != 0});
+        std::string line;
+
+        while (std::getline(in, line)) {
+            if (line.empty() || line == "SHR1" || line.starts_with("level=") || line.starts_with("actions=")) {
+                continue;
+            }
+            std::istringstream ls(line);
+            uint64_t tick = 0;
+            int down = 0;
+            int button = 1;
+            int p1 = 1;
+            if (ls >> tick >> down >> button >> p1) {
+                loaded.push_back({tick, down != 0, button, p1 != 0});
+            }
         }
+
         g_actions = std::move(loaded);
         g_currentTick = 0;
         g_playIndex = 0;
         g_checkpoints.clear();
-        g_lastStatus = fmt::format("Loaded {} actions", g_actions.size());
+        g_lastStatus = fmt::format("Loaded {}.shreplay ({})", name, g_actions.size());
         return true;
     }
 
-    std::string getStatusText() {
-        if (g_mode == Mode::Play && !g_actions.empty()) {
-            return fmt::format("PLAY {}/{} • {}", g_playIndex, g_actions.size(), g_lastStatus);
-        }
-        return g_lastStatus;
-    }
-}
+    bool deleteNamed(
