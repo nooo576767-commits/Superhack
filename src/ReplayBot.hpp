@@ -22,6 +22,12 @@ namespace ReplayBot {
         bool player1 = true;
     };
 
+    struct MacroInfo {
+        std::string name;
+        int levelId = 0;
+        size_t actionCount = 0;
+    };
+
     extern Mode g_mode;
     extern bool g_checkpointSync;
     extern bool g_isInjecting;
@@ -48,5 +54,13 @@ namespace ReplayBot {
     void clear();
     bool saveCurrentLevel();
     bool loadCurrentLevel();
+
+    // Named .shm macro management
+    std::string sanitizeName(std::string const& raw);
+    bool saveNamed(std::string const& rawName);
+    bool loadNamed(std::string const& rawName);
+    bool deleteNamed(std::string const& rawName);
+    std::vector<MacroInfo> listMacros();
+
     std::string getStatusText();
 }
