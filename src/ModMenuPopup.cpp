@@ -1,6 +1,8 @@
+
 #include "ModMenuPopup.hpp"
 #include "ModState.hpp"
 #include "ReplayBot.hpp"
+#include "MacroListPopup.hpp"
 
 #include <array>
 #include <algorithm>
@@ -308,9 +310,10 @@ void ModMenuPopup::buildTabContent() {
         m_replayStatusLabel->setPosition({m_size.width / 2.f, row1 - 78.f});
         m_contentNode->addChild(m_replayStatusLabel);
 
-        this->addSharpButton(menu, 90.f,  row1 - 118.f, 96.f, 26.f, "SAVE",  false, menu_selector(ModMenuPopup::onReplaySave));
-        this->addSharpButton(menu, 210.f, row1 - 118.f, 96.f, 26.f, "LOAD",  false, menu_selector(ModMenuPopup::onReplayLoad));
-        this->addSharpButton(menu, 330.f, row1 - 118.f, 96.f, 26.f, "CLEAR", false, menu_selector(ModMenuPopup::onReplayClear));
+        this->addSharpButton(menu, 68.f,  row1 - 118.f, 84.f, 26.f, "SAVE",   false, menu_selector(ModMenuPopup::onReplaySave));
+        this->addSharpButton(menu, 162.f, row1 - 118.f, 84.f, 26.f, "LOAD",   false, menu_selector(ModMenuPopup::onReplayLoad));
+        this->addSharpButton(menu, 256.f, row1 - 118.f, 84.f, 26.f, "MACROS", true,  menu_selector(ModMenuPopup::onOpenMacroManager));
+        this->addSharpButton(menu, 350.f, row1 - 118.f, 84.f, 26.f, "CLEAR",  false, menu_selector(ModMenuPopup::onReplayClear));
 
         auto note = CCLabelBMFont::create("Turn on Safe Mode while playing replays to protect stats.", "chatFont.fnt");
         note->setScale(0.65f);
@@ -487,6 +490,12 @@ void ModMenuPopup::onToggleCheckpointSync(CCObject*) { ReplayBot::setCheckpointS
 void ModMenuPopup::onReplaySave(CCObject*)           { ReplayBot::saveCurrentLevel(); this->buildTabContent(); }
 void ModMenuPopup::onReplayLoad(CCObject*)           { ReplayBot::loadCurrentLevel(); this->buildTabContent(); }
 void ModMenuPopup::onReplayClear(CCObject*)          { ReplayBot::clear(); this->buildTabContent(); }
+
+void ModMenuPopup::onOpenMacroManager(CCObject*) {
+    if (auto popup = MacroListPopup::create()) {
+        popup->show();
+    }
+}
 
 // Visual
 void ModMenuPopup::onToggleHitboxes(CCObject*)          { ModState::setBool("show-hitboxes", !ModState::showHitboxes()); this->buildTabContent(); }
