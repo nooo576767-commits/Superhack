@@ -1,4 +1,3 @@
-
 #include "HitboxOverlay.hpp"
 #include "ModState.hpp"
 
@@ -7,6 +6,7 @@
 
 namespace {
     constexpr size_t MAX_TRAIL_FRAMES = 18;
+    constexpr size_t MAX_INPUT_MARKERS = 140;
 }
 
 HitboxOverlay* HitboxOverlay::create() {
@@ -42,6 +42,17 @@ void HitboxOverlay::setDeadInAttempt(bool dead) {
 void HitboxOverlay::clearTrail() {
     m_p1Trail.clear();
     m_p2Trail.clear();
+}
+
+void HitboxOverlay::clearInputMarkers() {
+    m_inputMarkers.clear();
+}
+
+void HitboxOverlay::addInputMarker(CCPoint const& pos, bool down) {
+    m_inputMarkers.push_back({pos, down});
+    if (m_inputMarkers.size() > MAX_INPUT_MARKERS) {
+        m_inputMarkers.pop_front();
+    }
 }
 
 void HitboxOverlay::drawRect(
@@ -102,7 +113,26 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
 
     m_draw->clear();
 
-    if (!pl || !ModState::showHitboxes()) {
+    if (!pl) {
+        this->clearTrail();
+        return;
+    }
+
+    // Draw Input Indicator squares (world-space click/release markers)
+    if (ModState::inputIndicator()) {
+        auto accent = ModState::getAccentColor();
+        constexpr float half = 4.5f;
+        for (auto const& m : m_inputMarkers) {
+            CCRect r(m.pos.x - half, m.pos.y - half, half * 2.f, half * 2.f);
+            if (m.down) {
+                this->drawRect(r, accent, true, 1.0f, 1.0f);
+            } else {
+                this->drawRect(r, {255, 80, 90}, false, 1.1f, 0.95f);
+            }
+        }
+    }
+
+    if (!ModState::showHitboxes()) {
         this->clearTrail();
         return;
     }
@@ -160,7 +190,6 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
     }
 
     // Player hitbox trail
-
     if (showTrail) {
         if (pl->m_player1 && !m_deadInAttempt) {
             m_p1Trail.push_back(
@@ -214,7 +243,6 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
     }
 
     // Current player hitboxes
-
     if (pl->m_player1) {
         this->drawRect(
             pl->m_player1->getObjectRect(),
