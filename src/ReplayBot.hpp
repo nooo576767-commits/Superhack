@@ -22,6 +22,15 @@ namespace ReplayBot {
         bool player1 = true;
     };
 
+    struct FrameFix {
+        uint64_t tick = 0;
+        float x = 0.f;
+        float y = 0.f;
+        float rotation = 0.f;
+        double yVel = 0.0;
+        bool player1 = true;
+    };
+
     struct MacroInfo {
         std::string name;
         int levelId = 0;
@@ -33,7 +42,9 @@ namespace ReplayBot {
     extern bool g_isInjecting;
     extern uint64_t g_currentTick;
     extern size_t g_playIndex;
+    extern size_t g_frameIndex;
     extern std::vector<Action> g_actions;
+    extern std::vector<FrameFix> g_frames;
     extern std::vector<std::pair<CheckpointObject*, uint64_t>> g_checkpoints;
     extern std::string g_lastStatus;
 
@@ -55,7 +66,7 @@ namespace ReplayBot {
     bool saveCurrentLevel();
     bool loadCurrentLevel();
 
-    // Named .shm macro management
+    // Named .shreplay macro management
     std::string sanitizeName(std::string const& raw);
     bool saveNamed(std::string const& rawName);
     bool loadNamed(std::string const& rawName);
