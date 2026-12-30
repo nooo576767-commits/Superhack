@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <fmt/format.h>
+#include <iomanip>
 #include <sstream>
 
 namespace ReplayBot {
@@ -12,9 +14,14 @@ namespace ReplayBot {
     bool g_isInjecting = false;
     uint64_t g_currentTick = 0;
     size_t g_playIndex = 0;
+    size_t g_frameIndex = 0;
     std::vector<Action> g_actions;
+    std::vector<FrameFix> g_frames;
     std::vector<std::pair<CheckpointObject*, uint64_t>> g_checkpoints;
     std::string g_lastStatus = "Ready";
+
+    static bool g_recordedActionThisTick = false;
+    static constexpr uint64_t kFrameFixInterval = 2;
 
     static asp::fs::Path getReplaysDir() {
         auto dir = Mod::get()->getSaveDir() / "replays";
@@ -39,10 +46,34 @@ namespace ReplayBot {
         return 0;
     }
 
+    static void recordPlayerFrame(PlayerObject* p, bool isPlayer1) {
+        if (!p) return;
+        g_frames.push_back({
+            g_currentTick,
+            p->getPositionX(),
+            p->getPositionY(),
+            p->getRotation(),
+            p->m_yVelocity,
+            isPlayer1
+        });
+    }
+
+    static void applyFrameFix(GJBaseGameLayer* layer, FrameFix const& fix) {
+        auto* p = fix.player1 ? layer->m_player1 : layer->m_player2;
+        if (!p) return;
+        p->setPosition({fix.x, fix.y});
+        p->setRotation(fix.rotation);
+        p->m_yVelocity = fix.yVel;
+    }
+
     static void trimToTick(uint64_t cpTick) {
         g_currentTick = cpTick;
+        g_recordedActionThisTick = false;
         std::erase_if(g_actions, [cpTick](Action const& a) {
             return a.tick > cpTick;
+        });
+        std::erase_if(g_frames, [cpTick](FrameFix const& f) {
+            return f.tick > cpTick;
         });
         g_lastStatus = fmt::format("REC cp@{} ({})", cpTick, g_actions.size());
     }
@@ -93,12 +124,16 @@ namespace ReplayBot {
         g_mode = mode;
         g_isInjecting = false;
         g_playIndex = 0;
+        g_frameIndex = 0;
+        g_recordedActionThisTick = false;
         g_checkpoints.clear();
 
         if (mode == Mode::Record) {
             g_lastStatus = "Recording (restart level)";
         } else if (mode == Mode::Play) {
-            g_lastStatus = g_actions.empty() ? "No actions recorded" : "Playing (restart level)";
+            g_lastStatus = (g_actions.empty() && g_frames.empty())
+                ? "No actions recorded"
+                : "Playing (restart level)";
         } else {
             g_lastStatus = "Off";
         }
@@ -117,22 +152,27 @@ namespace ReplayBot {
         g_checkpoints.clear();
         g_currentTick = 0;
         g_playIndex = 0;
+        g_frameIndex = 0;
+        g_recordedActionThisTick = false;
         g_isInjecting = false;
     }
 
     void onResetLevel(bool isPracticeMode) {
+        g_recordedActionThisTick = false;
         if (g_mode == Mode::Record) {
             if (isPracticeMode && isCheckpointSyncEnabled() && !g_checkpoints.empty()) {
                 trimToTick(g_checkpoints.back().second);
             } else {
                 g_currentTick = 0;
                 g_actions.clear();
+                g_frames.clear();
                 g_checkpoints.clear();
                 g_lastStatus = "REC (0 actions)";
             }
         } else if (g_mode == Mode::Play) {
             g_currentTick = 0;
             g_playIndex = 0;
+            g_frameIndex = 0;
             g_lastStatus = fmt::format("PLAY ({} actions)", g_actions.size());
         }
     }
@@ -172,13 +212,27 @@ namespace ReplayBot {
     void onHandleButton(bool down, int button, bool isPlayer1) {
         if (g_isInjecting || g_mode != Mode::Record) return;
         g_actions.push_back({g_currentTick, down, button, isPlayer1});
+        g_recordedActionThisTick = true;
         g_lastStatus = fmt::format("REC ({} actions)", g_actions.size());
     }
 
     void onProcessTick(GJBaseGameLayer* layer) {
         if (!layer) return;
 
-        if (g_mode == Mode::Play) {
+        if (g_mode == Mode::Record) {
+            if (g_recordedActionThisTick || (g_currentTick % kFrameFixInterval == 0)) {
+                recordPlayerFrame(layer->m_player1, true);
+                if (layer->m_player2 && layer->m_player2->isVisible()) {
+                    recordPlayerFrame(layer->m_player2, false);
+                }
+            }
+            g_recordedActionThisTick = false;
+        } else if (g_mode == Mode::Play) {
+            while (g_frameIndex < g_frames.size() && g_frames[g_frameIndex].tick <= g_currentTick) {
+                applyFrameFix(layer, g_frames[g_frameIndex]);
+                ++g_frameIndex;
+            }
+
             g_isInjecting = true;
             while (g_playIndex < g_actions.size() && g_actions[g_playIndex].tick <= g_currentTick) {
                 auto const& act = g_actions[g_playIndex];
@@ -195,9 +249,12 @@ namespace ReplayBot {
 
     void clear() {
         g_actions.clear();
+        g_frames.clear();
         g_checkpoints.clear();
         g_currentTick = 0;
         g_playIndex = 0;
+        g_frameIndex = 0;
+        g_recordedActionThisTick = false;
         g_lastStatus = "Cleared";
     }
 
@@ -208,11 +265,16 @@ namespace ReplayBot {
         }
 
         std::ostringstream out;
-        out << "SHR1\n";
+        out << std::setprecision(9);
+        out << "SHR2\n";
         out << "level=" << getCurrentLevelId() << '\n';
         out << "actions=" << g_actions.size() << '\n';
+        out << "fixes=" << g_frames.size() << '\n';
         for (auto const& a : g_actions) {
-            out << a.tick << ' ' << (a.down ? 1 : 0) << ' ' << a.button << ' ' << (a.player1 ? 1 : 0) << '\n';
+            out << "A " << a.tick << ' ' << (a.down ? 1 : 0) << ' ' << a.button << ' ' << (a.player1 ? 1 : 0) << '\n';
+        }
+        for (auto const& f : g_frames) {
+            out << "F " << f.tick << ' ' << f.x << ' ' << f.y << ' ' << f.rotation << ' ' << f.yVel << ' ' << (f.player1 ? 1 : 0) << '\n';
         }
 
         auto res = utils::file::writeString(getMacroPath(name), out.str());
@@ -243,29 +305,58 @@ namespace ReplayBot {
             return false;
         }
 
-        std::vector<Action> loaded;
+        std::vector<Action> loadedActions;
+        std::vector<FrameFix> loadedFrames;
         std::istringstream in(res.unwrap());
         std::string line;
 
         while (std::getline(in, line)) {
-            if (line.empty() || line == "SHR1" || line.starts_with("level=") || line.starts_with("actions=")) {
+            if (line.empty() || line == "SHR1" || line == "SHR2" ||
+                line.starts_with("level=") || line.starts_with("actions=") || line.starts_with("fixes=")) {
                 continue;
             }
-            std::istringstream ls(line);
-            uint64_t tick = 0;
-            int down = 0;
-            int button = 1;
-            int p1 = 1;
-            if (ls >> tick >> down >> button >> p1) {
-                loaded.push_back({tick, down != 0, button, p1 != 0});
+
+            if (line.starts_with("A ")) {
+                std::istringstream ls(line.substr(2));
+                uint64_t tick = 0;
+                int down = 0;
+                int button = 1;
+                int p1 = 1;
+                if (ls >> tick >> down >> button >> p1) {
+                    loadedActions.push_back({tick, down != 0, button, p1 != 0});
+                }
+            } else if (line.starts_with("F ")) {
+                std::istringstream ls(line.substr(2));
+                uint64_t tick = 0;
+                float x = 0.f;
+                float y = 0.f;
+                float rot = 0.f;
+                double yVel = 0.0;
+                int p1 = 1;
+                if (ls >> tick >> x >> y >> rot >> yVel >> p1) {
+                    loadedFrames.push_back({tick, x, y, rot, yVel, p1 != 0});
+                }
+            } else {
+                // Legacy SHR1 action line support
+                std::istringstream ls(line);
+                uint64_t tick = 0;
+                int down = 0;
+                int button = 1;
+                int p1 = 1;
+                if (ls >> tick >> down >> button >> p1) {
+                    loadedActions.push_back({tick, down != 0, button, p1 != 0});
+                }
             }
         }
 
-        g_actions = std::move(loaded);
+        g_actions = std::move(loadedActions);
+        g_frames = std::move(loadedFrames);
         g_currentTick = 0;
         g_playIndex = 0;
+        g_frameIndex = 0;
+        g_recordedActionThisTick = false;
         g_checkpoints.clear();
-        g_lastStatus = fmt::format("Loaded {}.shreplay ({})", name, g_actions.size());
+        g_lastStatus = fmt::format("Loaded {}.shreplay ({}a, {}f)", name, g_actions.size(), g_frames.size());
         return true;
     }
 
@@ -301,7 +392,10 @@ namespace ReplayBot {
                     info.levelId = std::atoi(line.substr(6).c_str());
                 } else if (line.starts_with("actions=")) {
                     info.actionCount = static_cast<size_t>(std::strtoull(line.substr(8).c_str(), nullptr, 10));
-                } else if (!line.empty() && line != "SHR1") {
+                } else if (line.starts_with("A ")) {
+                    ++counted;
+                } else if (!line.empty() && line != "SHR1" && line != "SHR2" &&
+                           !line.starts_with("fixes=") && !line.starts_with("F ")) {
                     ++counted;
                 }
             }
