@@ -554,6 +554,32 @@ void ModMenuPopup::rebuildContent() {
         m_speedLabel->setPosition({m_size.width / 2.f, 64.f});
         m_contentNode->addChild(m_speedLabel);
 
+        // Fine speed adjustment buttons
+
+        this->addSharpButton(
+            menu,
+            m_size.width / 2.f - 96.f,
+            64.f,
+            44.f,
+            20.f,
+            "-.05",
+            false,
+            menu_selector(ModMenuPopup::onStepSpeed),
+            -5
+        );
+
+        this->addSharpButton(
+            menu,
+            m_size.width / 2.f + 96.f,
+            64.f,
+            44.f,
+            20.f,
+            "+.05",
+            false,
+            menu_selector(ModMenuPopup::onStepSpeed),
+            5
+        );
+
         constexpr std::array<float, 5> presets = {
             0.5f, 0.75f, 1.25f, 1.5f, 2.0f
         };
@@ -695,6 +721,17 @@ void ModMenuPopup::rebuildContent() {
             menu_selector(ModMenuPopup::onToggleHitboxOnDeath)
         );
 
+        // New hitbox trail toggle
+
+        this->addSharpToggle(
+            menu,
+            rightX,
+            150.f,
+            "Hitbox Trail",
+            ModState::hitboxTrail(),
+            menu_selector(ModMenuPopup::onToggleHitboxTrail)
+        );
+
         auto addColorRow = [&](
             float y,
             char const* title,
@@ -822,6 +859,17 @@ void ModMenuPopup::rebuildContent() {
             menu_selector(ModMenuPopup::onToggleDualInspector)
         );
 
+        // New cheat indicator toggle
+
+        this->addSharpToggle(
+            menu,
+            leftX,
+            row1 - 88.f,
+            "Cheat Indicator",
+            ModState::cheatIndicator(),
+            menu_selector(ModMenuPopup::onToggleCheatIndicator)
+        );
+
         auto hint = CCLabelBMFont::create(
             "Dual Inspector shows P2 side-by-side in dual mode.",
             "chatFont.fnt"
@@ -831,7 +879,7 @@ void ModMenuPopup::rebuildContent() {
         hint->setColor({175, 180, 188});
         hint->setPosition({
             m_size.width / 2.f,
-            row1 - 102.f
+            row1 - 126.f
         });
 
         m_contentNode->addChild(hint);
@@ -1089,6 +1137,18 @@ void ModMenuPopup::onSetSpeedPreset(CCObject* sender) {
     this->rebuildContent();
 }
 
+// Fine speed adjustment
+
+void ModMenuPopup::onStepSpeed(CCObject* sender) {
+    float delta = static_cast<float>(sender->getTag()) / 100.f;
+
+    ModState::setSpeedMultiplier(
+        ModState::getSpeedMultiplier() + delta
+    );
+
+    this->rebuildContent();
+}
+
 void ModMenuPopup::onToggleNoclipAcc(CCObject*) {
     ModState::setBool(
         "noclip-accuracy",
@@ -1178,6 +1238,17 @@ void ModMenuPopup::onToggleHitboxOnDeath(CCObject*) {
     this->rebuildContent();
 }
 
+// New hitbox trail handler
+
+void ModMenuPopup::onToggleHitboxTrail(CCObject*) {
+    ModState::setBool(
+        "hitbox-trail",
+        !ModState::hitboxTrail()
+    );
+
+    this->rebuildContent();
+}
+
 void ModMenuPopup::onSelectHazardColor(CCObject* sender) {
     ModState::setHitboxColorIndex(
         "hb-hazard-color",
@@ -1240,6 +1311,17 @@ void ModMenuPopup::onToggleDualInspector(CCObject*) {
     ModState::setBool(
         "dual-inspector",
         !ModState::dualInspector()
+    );
+
+    this->rebuildContent();
+}
+
+// Cheat indicator handler
+
+void ModMenuPopup::onToggleCheatIndicator(CCObject*) {
+    ModState::setBool(
+        "cheat-indicator",
+        !ModState::cheatIndicator()
     );
 
     this->rebuildContent();
