@@ -3,9 +3,15 @@
 #include <Geode/Geode.hpp>
 #include <array>
 #include <algorithm>
+#include <cmath>
 #include <string_view>
 
 using namespace geode::prelude;
+
+namespace ReplayBot {
+    enum class Mode;
+    Mode getMode();
+}
 
 namespace ModState {
 
@@ -38,21 +44,22 @@ namespace ModState {
         Mod::get()->setSavedValue<bool>(key, value);
     }
 
-    // Speedhack
+    // Speedhack (0.01x to 10.0x)
     inline float getSpeedMultiplier() {
         float val = Mod::get()->getSavedValue<float>("speedhack-value", 1.0f);
-        if (val < 0.1f || val > 5.0f) return 1.0f;
+        if (val < 0.01f || val > 10.0f) return 1.0f;
         return val;
     }
 
     inline void setSpeedMultiplier(float value) {
-        value = std::clamp(value, 0.1f, 5.0f);
+        value = std::clamp(value, 0.01f, 10.0f);
         Mod::get()->setSavedValue<float>("speedhack-value", value);
     }
 
     // Player settings
     inline bool noclip()          { return getBool("noclip"); }
     inline bool safeMode()        { return getBool("safe-mode"); }
+    inline bool autoSafeMode()    { return getBool("auto-safe-mode", true); }
     inline bool speedhack()       { return getBool("speedhack"); }
     inline bool speedhackAudio()  { return getBool("speedhack-audio", true); }
     inline bool noclipAccuracy()  { return getBool("noclip-accuracy", true); }
@@ -60,14 +67,30 @@ namespace ModState {
     inline bool noclipDeathTint() { return getBool("noclip-death-tint", true); }
     inline bool instantRestart()  { return getBool("instant-restart"); }
 
+    // Editor hacks
+    inline bool verifyHack()      { return getBool("verify-hack"); }
+    inline bool copyHack()        { return getBool("copy-hack"); }
+
     // Visual & Hitboxes
-    inline bool showHitboxes()  { return getBool("show-hitboxes"); }
-    inline bool hitboxFill()    { return getBool("hitbox-fill", true); }
-    inline bool hitboxOnDeath() { return getBool("hitbox-on-death"); }
-    inline bool hitboxTrail()   { return getBool("hitbox-trail"); }
-    inline bool noParticles()   { return getBool("no-particles"); }
-    inline bool noShake()       { return getBool("no-shake"); }
-    inline bool noDeathEffect() { return getBool("no-death-effect"); }
+    inline bool showHitboxes()    { return getBool("show-hitboxes"); }
+    inline bool hitboxFill()      { return getBool("hitbox-fill", true); }
+    inline bool hitboxOnDeath()   { return getBool("hitbox-on-death"); }
+    inline bool hitboxTrail()     { return getBool("hitbox-trail"); }
+    inline bool inputIndicator()  { return getBool("input-indicator"); }
+    inline bool noParticles()     { return getBool("no-particles"); }
+    inline bool noShake()         { return getBool("no-shake"); }
+    inline bool noDeathEffect()   { return getBool("no-death-effect"); }
+    inline bool noWavePulse()     { return getBool("no-wave-pulse"); }
+    inline bool noCircles()       { return getBool("no-circles"); }
+    inline bool noRespawnBlink()  { return getBool("no-respawn-blink"); }
+
+    inline float getWaveThickness() {
+        return std::clamp(Mod::get()->getSavedValue<float>("wave-thickness", 1.0f), 0.1f, 3.0f);
+    }
+
+    inline void setWaveThickness(float value) {
+        Mod::get()->setSavedValue<float>("wave-thickness", std::clamp(value, 0.1f, 3.0f));
+    }
 
     inline int getHitboxColorIndex(std::string_view key, int fallback) {
         int idx = Mod::get()->getSavedValue<int>(key, fallback);
@@ -90,6 +113,17 @@ namespace ModState {
     inline bool physicsDisplay() { return getBool("physics-display"); }
     inline bool dualInspector()  { return getBool("dual-inspector", true); }
     inline bool cheatIndicator() { return getBool("cheat-indicator", true); }
+
+    // Cheat state helpers
+    inline bool isAnyCheatActive() {
+        bool speedCheat = speedhack() && std::abs(getSpeedMultiplier() - 1.0f) > 0.001f;
+        bool replayCheat = static_cast<int>(ReplayBot::getMode()) == 2; // ReplayBot::Mode::Play
+        return noclip() || speedCheat || replayCheat;
+    }
+
+    inline bool isSafeModeEffective() {
+        return safeMode() || (autoSafeMode() && isAnyCheatActive());
+    }
 
     inline bool shouldShowButton(std::string_view settingKey) {
         return Mod::get()->getSettingValue<bool>(settingKey);
@@ -133,6 +167,15 @@ namespace ModState {
         Mod::get()->setSavedValue<float>("button-scale", std::clamp(value, 0.5f, 2.0f));
     }
 
+    // Free-move button toggle & saved position
+    inline bool freeMoveButton() {
+        return getBool("free-move-button", false);
+    }
+
+    inline void setFreeMoveButton(bool enabled) {
+        setBool("free-move-button", enabled);
+    }
+
     // Corner position
     inline Corner getButtonCorner() {
         int value = Mod::get()->getSavedValue<int>("button-corner", 0);
@@ -160,14 +203,37 @@ namespace ModState {
         return {right, top};
     }
 
+    inline CCPoint getCustomButtonPos(float halfSize, float margin) {
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto fallback = getCornerPosition(getButtonCorner(), halfSize, margin);
+        float x = Mod::get()->getSavedValue<float>("button-pos-x", fallback.x);
+        float y = Mod::get()->getSavedValue<float>("button-pos-y", fallback.y);
+        x = std::clamp(x, halfSize, winSize.width - halfSize);
+        y = std::clamp(y, halfSize, winSize.height - halfSize);
+        return {x, y};
+    }
+
+    inline void setCustomButtonPos(CCPoint pos) {
+        Mod::get()->setSavedValue<float>("button-pos-x", pos.x);
+        Mod::get()->setSavedValue<float>("button-pos-y", pos.y);
+    }
+
     inline void resetUIToDefaults() {
         setAccentIndex(0);
         setOpacityPercent(82);
         setButtonScale(1.0f);
         setButtonCorner(Corner::TopRight);
+        setFreeMoveButton(false);
+        auto def = getCornerPosition(Corner::TopRight, 14.f, 10.f);
+        setCustomButtonPos(def);
         Mod::get()->setSettingValue<bool>("show-in-main-menu", true);
         Mod::get()->setSettingValue<bool>("show-in-pause-menu", true);
         Mod::get()->setSettingValue<bool>("show-in-editor-pause", true);
         Mod::get()->setSettingValue<bool>("show-in-level-info", true);
+        Mod::get()->setSettingValue<bool>("show-in-level-select", true);
+        Mod::get()->setSettingValue<bool>("show-in-garage", true);
+        Mod::get()->setSettingValue<bool>("show-in-level-browser", true);
+        Mod::get()->setSettingValue<bool>("show-in-creator", true);
+        Mod::get()->setSettingValue<bool>("show-in-edit-level", true);
     }
 }
