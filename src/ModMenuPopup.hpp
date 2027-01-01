@@ -16,6 +16,7 @@ protected:
         Replay,
         Editor,
         Visual,
+        Labels,
         Icons,
         Settings
     };
@@ -46,13 +47,11 @@ protected:
 
     // Player tab
     void onToggleNoclip(CCObject* sender);
+    void onOpenNoclipSettings(CCObject* sender);
     void onToggleSafeMode(CCObject* sender);
     void onToggleAutoSafeMode(CCObject* sender);
     void onToggleSpeedhack(CCObject* sender);
     void onToggleSpeedhackAudio(CCObject* sender);
-    void onToggleNoclipAcc(CCObject* sender);
-    void onToggleNoclipDeaths(CCObject* sender);
-    void onToggleNoclipTint(CCObject* sender);
     void onStepSpeed(CCObject* sender);
     void onApplyTypedSpeed(CCObject* sender);
     void onSetSpeedPreset(CCObject* sender);
@@ -72,17 +71,18 @@ protected:
 
     // Visual tab
     void onToggleHitboxes(CCObject* sender);
-    void onToggleHitboxFill(CCObject* sender);
-    void onToggleHitboxOnDeath(CCObject* sender);
-    void onToggleHitboxTrail(CCObject* sender);
+    void onOpenHitboxSettings(CCObject* sender);
     void onToggleInputIndicator(CCObject* sender);
     void onToggleNoWavePulse(CCObject* sender);
     void onToggleNoCircles(CCObject* sender);
     void onToggleNoRespawnBlink(CCObject* sender);
     void onChangeWaveThickness(CCObject* sender);
-    void onSelectHazardColor(CCObject* sender);
-    void onSelectSolidColor(CCObject* sender);
-    void onSelectPlayerColor(CCObject* sender);
+
+    // Labels tab
+    void onToggleLabelAttempt(CCObject* sender);
+    void onToggleLabelBestRun(CCObject* sender);
+    void onToggleLabelNoclipAcc(CCObject* sender);
+    void onToggleLabelNoclipDeaths(CCObject* sender);
 
     // Icons & QOL tab
     void onToggleUnlockIcons(CCObject* sender);
