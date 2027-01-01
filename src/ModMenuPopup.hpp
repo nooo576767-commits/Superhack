@@ -52,6 +52,7 @@ protected:
     void onToggleAutoSafeMode(CCObject* sender);
     void onToggleSpeedhack(CCObject* sender);
     void onToggleSpeedhackAudio(CCObject* sender);
+    void onTogglePhysics21(CCObject* sender);
     void onStepSpeed(CCObject* sender);
     void onApplyTypedSpeed(CCObject* sender);
     void onSetSpeedPreset(CCObject* sender);
