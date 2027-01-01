@@ -65,6 +65,7 @@ namespace ModState {
     inline bool autoSafeMode()    { return getBool("auto-safe-mode", true); }
     inline bool speedhack()       { return getBool("speedhack"); }
     inline bool speedhackAudio()  { return getBool("speedhack-audio", true); }
+    inline bool physics21()       { return getBool("physics-21"); }
     inline bool noclipAccuracy()  { return getBool("noclip-accuracy", true); }
     inline bool noclipDeaths()    { return getBool("noclip-deaths", true); }
     inline bool noclipDeathTint() { return getBool("noclip-death-tint", true); }
@@ -151,7 +152,7 @@ namespace ModState {
     inline bool isAnyCheatActive() {
         bool speedCheat = speedhack() && std::abs(getSpeedMultiplier() - 1.0f) > 0.001f;
         bool replayCheat = static_cast<int>(ReplayBot::getMode()) == 2; // ReplayBot::Mode::Play
-        return noclip() || speedCheat || replayCheat;
+        return noclip() || speedCheat || replayCheat || physics21();
     }
 
     inline bool isSafeModeEffective() {
