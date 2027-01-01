@@ -28,6 +28,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 
 using namespace geode::prelude;
 
@@ -44,7 +45,6 @@ namespace {
 
     MenuLauncher g_launcher;
 
-    // Draggable button menu used when free-move is enabled or on screens without a target node menu
     class DraggableButtonMenu : public CCMenu {
     protected:
         bool m_dragging = false;
@@ -115,7 +115,14 @@ namespace {
     int g_noclipDeathCount = 0;
     bool g_noclipHitThisFrame = false;
     bool g_noclipWasInHazard = false;
+    bool g_noclipForceKill = false;
     float g_deathTintAlpha = 0.f;
+
+    // Best Run tracking for Labels tab
+    float g_runStartPercent = 0.f;
+    float g_bestRunPercent = 0.f;
+    float g_bestRunStart = 0.f;
+    float g_bestRunEnd = 0.f;
 
     void setAudioPitch(float pitch) {
         if (g_lastAudioPitch == pitch) return;
@@ -203,7 +210,6 @@ namespace {
 
         btn->setID(fullBtnId);
 
-        // If Free Move is disabled and a target menu ID exists, place inside that layout
         if (!ModState::freeMoveButton() && targetNodeMenuId) {
             if (auto nodeMenu = layer->getChildByID(targetNodeMenuId)) {
                 nodeMenu->addChild(btn);
@@ -265,12 +271,7 @@ void refreshCornerButtons() {
             }
 
             if (found) {
-                addOrUpdateMenuButton(
-                    child,
-                    e.idSuffix,
-                    e.settingKey,
-                    e.nodeMenuId
-                );
+                addOrUpdateMenuButton(child, e.idSuffix, e.settingKey, e.nodeMenuId);
             }
         }
     }
@@ -349,21 +350,20 @@ class $modify(CMMCreatorLayer, CreatorLayer) {
 
 class $modify(CMMEditLevelLayer, EditLevelLayer) {
     bool init(GJGameLevel* level) {
+        if (ModState::verifyHack() && level) {
+            level->m_isVerified = 1;
+            level->m_isVerifiedRaw = true;
+        }
         if (!EditLevelLayer::init(level)) return false;
         addOrUpdateMenuButton(this, "btn-edit-level", "show-in-edit-level", nullptr);
         return true;
     }
 
     void onShare(CCObject* sender) {
+        // Keep m_isVerified set so the share/upload popup sees it as verified
         if (ModState::verifyHack() && m_level) {
-            int wasVerified = m_level->m_isVerified.value();
-            bool wasVerifiedRaw = m_level->m_isVerifiedRaw;
             m_level->m_isVerified = 1;
             m_level->m_isVerifiedRaw = true;
-            EditLevelLayer::onShare(sender);
-            m_level->m_isVerified = wasVerified;
-            m_level->m_isVerifiedRaw = wasVerifiedRaw;
-            return;
         }
         EditLevelLayer::onShare(sender);
     }
@@ -387,12 +387,7 @@ class $modify(CMMPlayLayer, PlayLayer) {
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
 
-        auto tint = CCLayerColor::create(
-            {255, 45, 55, 0},
-            winSize.width,
-            winSize.height
-        );
-
+        auto tint = CCLayerColor::create({255, 45, 55, 0}, winSize.width, winSize.height);
         tint->setID(fmt::format("{}/noclip-tint", Mod::get()->getID()));
         this->addChild(tint, 190);
 
@@ -403,6 +398,14 @@ class $modify(CMMPlayLayer, PlayLayer) {
         ncLabel->setID(fmt::format("{}/noclip-hud", Mod::get()->getID()));
         ncLabel->setVisible(false);
         this->addChild(ncLabel, 200);
+
+        auto labelsHud = CCLabelBMFont::create("", "bigFont.fnt");
+        labelsHud->setScale(0.28f);
+        labelsHud->setAnchorPoint({0.f, 1.f});
+        labelsHud->setPosition({10.f, winSize.height - 10.f});
+        labelsHud->setID(fmt::format("{}/labels-hud", Mod::get()->getID()));
+        labelsHud->setVisible(false);
+        this->addChild(labelsHud, 200);
 
         auto ci = CCLayerColor::create({70, 225, 110, 220}, 8.f, 8.f);
         ci->setPosition({winSize.width - 18.f, winSize.height - 16.f});
@@ -415,20 +418,54 @@ class $modify(CMMPlayLayer, PlayLayer) {
         g_noclipDeathCount = 0;
         g_noclipHitThisFrame = false;
         g_noclipWasInHazard = false;
+        g_noclipForceKill = false;
         g_deathTintAlpha = 0.f;
+
+        g_runStartPercent = 0.f;
+        g_bestRunPercent = 0.f;
+        g_bestRunStart = 0.f;
+        g_bestRunEnd = 0.f;
 
         ReplayBot::onEnterLevel();
 
         return true;
     }
 
+    void levelComplete() {
+        if (ModState::isSafeModeEffective()) {
+            bool oldTest = m_isTestMode;
+            int oldNormal = m_level ? m_level->m_normalPercent.value() : 0;
+            int oldPractice = m_level ? m_level->m_practicePercent : 0;
+
+            m_isTestMode = true;
+            PlayLayer::levelComplete();
+            m_isTestMode = oldTest;
+
+            if (m_level) {
+                m_level->m_normalPercent = oldNormal;
+                m_level->m_practicePercent = oldPractice;
+            }
+            return;
+        }
+
+        PlayLayer::levelComplete();
+    }
+
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
-        if (ModState::noclip() && obj != m_anticheatSpike) {
+        if (ModState::noclip() && !g_noclipForceKill && obj != m_anticheatSpike) {
             g_noclipHitThisFrame = true;
 
             if (!g_noclipWasInHazard) {
                 ++g_noclipDeathCount;
                 g_noclipWasInHazard = true;
+
+                // Death count kill limit
+                if (ModState::noclipDeathLimitEnabled() && g_noclipDeathCount >= ModState::getNoclipDeathLimit()) {
+                    g_noclipForceKill = true;
+                    PlayLayer::destroyPlayer(player, obj);
+                    g_noclipForceKill = false;
+                    return;
+                }
             }
 
             if (ModState::noclipDeathTint()) {
@@ -440,9 +477,7 @@ class $modify(CMMPlayLayer, PlayLayer) {
 
         if (m_objectLayer) {
             if (auto hb = static_cast<HitboxOverlay*>(
-                m_objectLayer->getChildByID(
-                    fmt::format("{}/hitbox-overlay", Mod::get()->getID())
-                )
+                m_objectLayer->getChildByID(fmt::format("{}/hitbox-overlay", Mod::get()->getID()))
             )) {
                 hb->setDeadInAttempt(true);
             }
@@ -466,13 +501,12 @@ class $modify(CMMPlayLayer, PlayLayer) {
         g_noclipDeathCount = 0;
         g_noclipHitThisFrame = false;
         g_noclipWasInHazard = false;
+        g_noclipForceKill = false;
         g_deathTintAlpha = 0.f;
 
         if (m_objectLayer) {
             if (auto hb = static_cast<HitboxOverlay*>(
-                m_objectLayer->getChildByID(
-                    fmt::format("{}/hitbox-overlay", Mod::get()->getID())
-                )
+                m_objectLayer->getChildByID(fmt::format("{}/hitbox-overlay", Mod::get()->getID()))
             )) {
                 hb->setDeadInAttempt(false);
                 hb->clearTrail();
@@ -482,6 +516,8 @@ class $modify(CMMPlayLayer, PlayLayer) {
 
         ReplayBot::onResetLevel(m_isPracticeMode);
         PlayLayer::resetLevel();
+
+        g_runStartPercent = this->getCurrentPercent();
 
         if (ModState::noRespawnBlink()) {
             if (m_player1) m_player1->setOpacity(255);
@@ -515,9 +551,7 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
             if (auto pl = PlayLayer::get()) {
                 if (pl->m_objectLayer) {
                     if (auto hb = static_cast<HitboxOverlay*>(
-                        pl->m_objectLayer->getChildByID(
-                            fmt::format("{}/hitbox-overlay", Mod::get()->getID())
-                        )
+                        pl->m_objectLayer->getChildByID(fmt::format("{}/hitbox-overlay", Mod::get()->getID()))
                     )) {
                         PlayerObject* p = isPlayer1 ? pl->m_player1 : pl->m_player2;
                         if (p) {
@@ -592,13 +626,7 @@ class $modify(CMMGJGameLevel, GJGameLevel) {
     void savePercentage(int percent, bool isPracticeMode, int clicks, int attempts, bool isChkValid) {
         if (ModState::isSafeModeEffective()) return;
 
-        GJGameLevel::savePercentage(
-            percent,
-            isPracticeMode,
-            clicks,
-            attempts,
-            isChkValid
-        );
+        GJGameLevel::savePercentage(percent, isPracticeMode, clicks, attempts, isChkValid);
     }
 };
 
@@ -623,52 +651,43 @@ class $modify(CMMScheduler, CCScheduler) {
         bool inLevel = PlayLayer::get() != nullptr;
         bool speedActive = ModState::speedhack() && inLevel;
 
-        float mult = speedActive
-            ? ModState::getSpeedMultiplier()
-            : 1.0f;
+        float mult = speedActive ? ModState::getSpeedMultiplier() : 1.0f;
 
         if (speedActive) {
             dt *= mult;
         }
 
-        setAudioPitch(
-            (speedActive && ModState::speedhackAudio())
-                ? mult
-                : 1.0f
-        );
+        setAudioPitch((speedActive && ModState::speedhackAudio()) ? mult : 1.0f);
 
         CCScheduler::update(dt);
 
         if (auto pl = PlayLayer::get()) {
+            // Update best run percentage for Labels tab
+            float curPct = std::clamp(pl->getCurrentPercent(), 0.f, 100.f);
+            float runLen = std::max(0.f, curPct - g_runStartPercent);
+            if (runLen > g_bestRunPercent) {
+                g_bestRunPercent = runLen;
+                g_bestRunStart = g_runStartPercent;
+                g_bestRunEnd = curPct;
+            }
 
             auto hudId = fmt::format("{}/physics-hud", Mod::get()->getID());
-
             if (auto hud = static_cast<PhysicsHUD*>(pl->getChildByID(hudId))) {
                 hud->refreshFromPlayLayer(pl);
             }
 
             auto hbId = fmt::format("{}/hitbox-overlay", Mod::get()->getID());
-
             if (pl->m_objectLayer) {
-                if (auto hb = static_cast<HitboxOverlay*>(
-                    pl->m_objectLayer->getChildByID(hbId)
-                )) {
+                if (auto hb = static_cast<HitboxOverlay*>(pl->m_objectLayer->getChildByID(hbId))) {
                     hb->refreshFromPlayLayer(pl);
                 }
             }
 
             auto ciId = fmt::format("{}/cheat-indicator", Mod::get()->getID());
-
             if (auto ci = static_cast<CCLayerColor*>(pl->getChildByID(ciId))) {
                 if (ModState::cheatIndicator()) {
                     bool cheating = ModState::isAnyCheatActive();
-
-                    ci->setColor(
-                        cheating
-                            ? ccColor3B{235, 70, 75}
-                            : ccColor3B{70, 225, 110}
-                    );
-
+                    ci->setColor(cheating ? ccColor3B{235, 70, 75} : ccColor3B{70, 225, 110});
                     ci->setVisible(true);
                 } else {
                     ci->setVisible(false);
@@ -685,54 +704,90 @@ class $modify(CMMScheduler, CCScheduler) {
                 }
 
                 g_noclipHitThisFrame = false;
+
+                // Accuracy kill limit
+                if (ModState::noclipAccLimitEnabled() && g_noclipTotalFrames >= 10 && pl->m_player1) {
+                    float acc = 100.f * static_cast<float>(g_noclipTotalFrames - g_noclipHitFrames) / static_cast<float>(g_noclipTotalFrames);
+                    if (acc < ModState::getNoclipAccLimit()) {
+                        g_noclipForceKill = true;
+                        pl->destroyPlayer(pl->m_player1, nullptr);
+                        g_noclipForceKill = false;
+                    }
+                }
             }
 
             auto tintId = fmt::format("{}/noclip-tint", Mod::get()->getID());
-
             if (auto tint = static_cast<CCLayerColor*>(pl->getChildByID(tintId))) {
                 if (g_deathTintAlpha > 0.f) {
-                    g_deathTintAlpha = std::max(
-                        0.f,
-                        g_deathTintAlpha - dt * 380.f
-                    );
+                    g_deathTintAlpha = std::max(0.f, g_deathTintAlpha - dt * 380.f);
                 }
-
                 tint->setOpacity(static_cast<GLubyte>(g_deathTintAlpha));
             }
 
-            auto ncId = fmt::format("{}/noclip-hud", Mod::get()->getID());
+            float acc = (g_noclipTotalFrames > 0)
+                ? (100.f * static_cast<float>(g_noclipTotalFrames - g_noclipHitFrames) / static_cast<float>(g_noclipTotalFrames))
+                : 100.f;
 
+            // Existing top-right Noclip HUD
+            auto ncId = fmt::format("{}/noclip-hud", Mod::get()->getID());
             if (auto ncLabel = static_cast<CCLabelBMFont*>(pl->getChildByID(ncId))) {
                 bool showAcc = ModState::noclip() && ModState::noclipAccuracy();
                 bool showD = ModState::noclip() && ModState::noclipDeaths();
 
                 if (showAcc || showD) {
-                    float acc = (g_noclipTotalFrames > 0)
-                        ? (
-                            100.f
-                            * static_cast<float>(g_noclipTotalFrames - g_noclipHitFrames)
-                            / static_cast<float>(g_noclipTotalFrames)
-                        )
-                        : 100.f;
-
                     std::string text;
-
                     if (showAcc && showD) {
-                        text = fmt::format(
-                            "{:.2f}% | {} deaths",
-                            acc,
-                            g_noclipDeathCount
-                        );
+                        text = fmt::format("{:.2f}% | {} deaths", acc, g_noclipDeathCount);
                     } else if (showAcc) {
                         text = fmt::format("{:.2f}%", acc);
                     } else {
                         text = fmt::format("{} deaths", g_noclipDeathCount);
                     }
-
                     ncLabel->setString(text.c_str());
                     ncLabel->setVisible(true);
                 } else {
                     ncLabel->setVisible(false);
+                }
+            }
+
+            // New top-left Labels HUD stack
+            auto lblId = fmt::format("{}/labels-hud", Mod::get()->getID());
+            if (auto labelsHud = static_cast<CCLabelBMFont*>(pl->getChildByID(lblId))) {
+                std::ostringstream ss;
+                bool any = false;
+
+                if (ModState::labelAttempt()) {
+                    ss << fmt::format("Attempt {}\n", pl->m_attempts);
+                    any = true;
+                }
+                if (ModState::labelBestRun()) {
+                    if (g_bestRunStart > 0.5f) {
+                        ss << fmt::format("Best Run: {:.0f}-{:.0f}%\n", g_bestRunStart, g_bestRunEnd);
+                    } else {
+                        ss << fmt::format("Best Run: {:.0f}%\n", g_bestRunEnd);
+                    }
+                    any = true;
+                }
+                if (ModState::labelNoclipAcc()) {
+                    ss << fmt::format("Acc: {:.2f}%\n", acc);
+                    any = true;
+                }
+                if (ModState::labelNoclipDeaths()) {
+                    ss << fmt::format("Deaths: {}\n", g_noclipDeathCount);
+                    any = true;
+                }
+
+                if (any) {
+                    std::string out = ss.str();
+                    if (!out.empty() && out.back() == '\n') out.pop_back();
+                    labelsHud->setString(out.c_str());
+                    labelsHud->setVisible(true);
+
+                    auto winSize = CCDirector::sharedDirector()->getWinSize();
+                    float topY = ModState::physicsDisplay() ? (winSize.height - 102.f) : (winSize.height - 10.f);
+                    labelsHud->setPosition({10.f, topY});
+                } else {
+                    labelsHud->setVisible(false);
                 }
             }
         }
