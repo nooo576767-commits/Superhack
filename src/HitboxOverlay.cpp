@@ -5,7 +5,7 @@
 #include <cmath>
 
 namespace {
-    constexpr size_t MAX_TRAIL_FRAMES = 18;
+    constexpr size_t MAX_TRAIL_FRAMES = 24;
     constexpr size_t MAX_INPUT_MARKERS = 140;
 }
 
@@ -132,135 +132,78 @@ void HitboxOverlay::refreshFromPlayLayer(PlayLayer* pl) {
         }
     }
 
-    if (!ModState::showHitboxes()) {
+    bool showTrail = ModState::hitboxTrail();
+    bool showHb = ModState::showHitboxes();
+
+    // Always record trail while alive so it is ready for both live trail and on-death display
+    if (showTrail) {
+        if (pl->m_player1 && !m_deadInAttempt) {
+            m_p1Trail.push_back(pl->m_player1->getObjectRect());
+            if (m_p1Trail.size() > MAX_TRAIL_FRAMES)
+                m_p1Trail.pop_front();
+        }
+        if (pl->m_gameState.m_isDualMode && pl->m_player2 && !m_deadInAttempt) {
+            m_p2Trail.push_back(pl->m_player2->getObjectRect());
+            if (m_p2Trail.size() > MAX_TRAIL_FRAMES)
+                m_p2Trail.pop_front();
+        }
+    } else {
         this->clearTrail();
+    }
+
+    if (!showHb) {
         return;
     }
 
-    if (ModState::hitboxOnDeath() && !m_deadInAttempt)
+    if (ModState::hitboxOnDeath() && !m_deadInAttempt) {
         return;
+    }
 
     bool filled = ModState::hitboxFill();
-    bool showTrail = ModState::hitboxTrail();
 
     auto hazardCol = ModState::getHitboxHazardColor();
     auto solidCol = ModState::getHitboxSolidColor();
     auto playerCol = ModState::getHitboxPlayerColor();
 
-    float centerX = pl->m_player1
-        ? pl->m_player1->getPositionX()
-        : 0.f;
+    float centerX = pl->m_player1 ? pl->m_player1->getPositionX() : 0.f;
 
     if (pl->m_objects) {
         for (auto obj : CCArrayExt<GameObject*>(pl->m_objects)) {
             if (!obj || !obj->isVisible())
                 continue;
 
-            if (
-                std::abs(obj->getPositionX() - centerX) > 420.f
-            ) {
+            if (std::abs(obj->getPositionX() - centerX) > 420.f)
                 continue;
-            }
 
             auto type = obj->m_objectType;
 
-            if (
-                type == GameObjectType::Hazard ||
-                type == GameObjectType::AnimatedHazard
-            ) {
-                this->drawRect(
-                    obj->getObjectRect(),
-                    hazardCol,
-                    filled,
-                    0.9f
-                );
-            }
-            else if (
-                type == GameObjectType::Solid ||
-                type == GameObjectType::Slope
-            ) {
-                this->drawRect(
-                    obj->getObjectRect(),
-                    solidCol,
-                    filled,
-                    0.8f
-                );
+            if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) {
+                this->drawRect(obj->getObjectRect(), hazardCol, filled, 0.9f);
+            } else if (type == GameObjectType::Solid || type == GameObjectType::Slope) {
+                this->drawRect(obj->getObjectRect(), solidCol, filled, 0.8f);
             }
         }
     }
 
-    // Player hitbox trail
     if (showTrail) {
-        if (pl->m_player1 && !m_deadInAttempt) {
-            m_p1Trail.push_back(
-                pl->m_player1->getObjectRect()
-            );
-
-            if (m_p1Trail.size() > MAX_TRAIL_FRAMES)
-                m_p1Trail.pop_front();
-        }
-
-        if (
-            pl->m_gameState.m_isDualMode &&
-            pl->m_player2 &&
-            !m_deadInAttempt
-        ) {
-            m_p2Trail.push_back(
-                pl->m_player2->getObjectRect()
-            );
-
-            if (m_p2Trail.size() > MAX_TRAIL_FRAMES)
-                m_p2Trail.pop_front();
-        }
-
         auto drawTrail = [&](std::deque<CCRect> const& trail) {
             size_t n = trail.size();
-
             for (size_t i = 0; i < n; ++i) {
-                float fade = 0.12f + 0.50f *
-                    (
-                        static_cast<float>(i + 1) /
-                        static_cast<float>(n)
-                    );
-
-                this->drawRect(
-                    trail[i],
-                    playerCol,
-                    false,
-                    0.8f,
-                    fade
-                );
+                float fade = 0.14f + 0.56f * (static_cast<float>(i + 1) / static_cast<float>(n));
+                this->drawRect(trail[i], playerCol, false, 0.85f, fade);
             }
         };
 
         drawTrail(m_p1Trail);
-
         if (pl->m_gameState.m_isDualMode)
             drawTrail(m_p2Trail);
     }
-    else {
-        this->clearTrail();
-    }
 
-    // Current player hitboxes
     if (pl->m_player1) {
-        this->drawRect(
-            pl->m_player1->getObjectRect(),
-            playerCol,
-            filled,
-            1.1f
-        );
+        this->drawRect(pl->m_player1->getObjectRect(), playerCol, filled, 1.1f);
     }
 
-    if (
-        pl->m_gameState.m_isDualMode &&
-        pl->m_player2
-    ) {
-        this->drawRect(
-            pl->m_player2->getObjectRect(),
-            playerCol,
-            filled,
-            1.1f
-        );
+    if (pl->m_gameState.m_isDualMode && pl->m_player2) {
+        this->drawRect(pl->m_player2->getObjectRect(), playerCol, filled, 1.1f);
     }
 }
