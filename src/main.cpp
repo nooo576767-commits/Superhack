@@ -28,7 +28,9 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <sstream>
+#include <string>
 
 using namespace geode::prelude;
 
@@ -117,16 +119,60 @@ namespace {
     bool g_noclipWasInHazard = false;
     bool g_noclipForceKill = false;
     float g_deathTintAlpha = 0.f;
+    float g_customDeathFlashAlpha = 0.f;
+    bool g_pendingInstantRestart = false;
 
-    // Best Run tracking for Labels tab
+    // Bypass flags for Confirm Restart / Confirm Practice popups
+    bool g_bypassRestartConfirm = false;
+    bool g_bypassPracticeConfirm = false;
+
+    // Stats / Labels state
+    float g_sessionTime = 0.f;
+    float g_fpsSmoothed = 60.f;
+    int g_totalDeaths = 0;
+    int g_tpsCounter = 0;
+    float g_tpsTimer = 0.f;
+    int g_tpsDisplay = 0;
+    std::deque<float> g_clickTimes;
+    std::deque<std::string> g_runHistory;
+
     float g_runStartPercent = 0.f;
     float g_bestRunPercent = 0.f;
     float g_bestRunStart = 0.f;
     float g_bestRunEnd = 0.f;
+    float g_rgbHue = 0.f;
+
+    ccColor3B hsvToRgb(float h, float s, float v) {
+        h = std::fmod(h, 360.f);
+        if (h < 0.f) h += 360.f;
+        float c = v * s;
+        float x = c * (1.f - std::abs(std::fmod(h / 60.f, 2.f) - 1.f));
+        float m = v - c;
+        float r = 0.f, g = 0.f, b = 0.f;
+        if (h < 60.f)      { r = c; g = x; }
+        else if (h < 120.f){ r = x; g = c; }
+        else if (h < 180.f){ g = c; b = x; }
+        else if (h < 240.f){ g = x; b = c; }
+        else if (h < 300.f){ r = x; b = c; }
+        else               { r = c; b = x; }
+        return {
+            static_cast<GLubyte>((r + m) * 255.f),
+            static_cast<GLubyte>((g + m) * 255.f),
+            static_cast<GLubyte>((b + m) * 255.f)
+        };
+    }
+
+    void recordRunHistory(float startPct, float endPct) {
+        if (endPct <= startPct + 0.1f) return;
+        std::string entry = (startPct > 0.5f)
+            ? fmt::format("{:.0f}-{:.0f}%", startPct, endPct)
+            : fmt::format("{:.0f}%", endPct);
+        g_runHistory.push_front(entry);
+        if (g_runHistory.size() > 3) g_runHistory.pop_back();
+    }
 
     void setAudioPitch(float pitch) {
         if (g_lastAudioPitch == pitch) return;
-
         auto audio = FMODAudioEngine::sharedEngine();
         if (!audio || !audio->m_system) return;
 
@@ -147,7 +193,6 @@ namespace {
         box->setAnchorPoint({0.5f, 0.5f});
 
         constexpr float t = 1.f;
-
         auto top = CCLayerColor::create({accent.r, accent.g, accent.b, 200}, boxSize, t);
         top->setPosition({0.f, boxSize - t});
         box->addChild(top);
@@ -201,13 +246,11 @@ namespace {
         if (!ModState::shouldShowButton(settingKey)) return;
 
         auto btnNode = createSharpButtonNode();
-
         auto btn = CCMenuItemSpriteExtra::create(
             btnNode,
             &g_launcher,
             menu_selector(MenuLauncher::onOpenMenu)
         );
-
         btn->setID(fullBtnId);
 
         if (!ModState::freeMoveButton() && targetNodeMenuId) {
@@ -229,6 +272,15 @@ namespace {
         menu->setPosition(pos);
         menu->addChild(btn);
         layer->addChild(menu, 100);
+    }
+
+    void applyTransparentBG(CCNode* layer) {
+        if (!ModState::transparentBG() || !layer) return;
+        if (auto bg = layer->getChildByID("background")) {
+            if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(bg)) {
+                rgba->setOpacity(110);
+            }
+        }
     }
 
 }
@@ -263,7 +315,6 @@ void refreshCornerButtons() {
             auto fullFallbackId = fmt::format("{}/{}-menu", Mod::get()->getID(), e.idSuffix);
 
             bool found = child->getChildByID(fullFallbackId) != nullptr;
-
             if (!found && e.nodeMenuId) {
                 if (auto nodeMenu = child->getChildByID(e.nodeMenuId)) {
                     found = nodeMenu->getChildByID(fullBtnId) != nullptr;
@@ -281,6 +332,7 @@ class $modify(CMMMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
         addOrUpdateMenuButton(this, "btn-main", "show-in-main-menu", "right-side-menu");
+        applyTransparentBG(this);
         return true;
     }
 };
@@ -289,6 +341,63 @@ class $modify(CMMPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
         addOrUpdateMenuButton(this, "btn-pause", "show-in-pause-menu", "right-button-menu");
+    }
+
+    void onRestart(CCObject* sender) {
+        if (ModState::confirmRestart() && !g_bypassRestartConfirm) {
+            geode::createQuickPopup(
+                "Restart",
+                "Are you sure you want to restart?",
+                "Cancel", "Restart",
+                [this, sender](auto*, bool btn2) {
+                    if (btn2) {
+                        g_bypassRestartConfirm = true;
+                        PauseLayer::onRestart(sender);
+                        g_bypassRestartConfirm = false;
+                    }
+                }
+            );
+            return;
+        }
+        PauseLayer::onRestart(sender);
+    }
+
+    void onRestartFull(CCObject* sender) {
+        if (ModState::confirmRestart() && !g_bypassRestartConfirm) {
+            geode::createQuickPopup(
+                "Restart Level",
+                "Are you sure you want to fully restart?",
+                "Cancel", "Restart",
+                [this, sender](auto*, bool btn2) {
+                    if (btn2) {
+                        g_bypassRestartConfirm = true;
+                        PauseLayer::onRestartFull(sender);
+                        g_bypassRestartConfirm = false;
+                    }
+                }
+            );
+            return;
+        }
+        PauseLayer::onRestartFull(sender);
+    }
+
+    void onPracticeMode(CCObject* sender) {
+        if (ModState::confirmPractice() && !g_bypassPracticeConfirm) {
+            geode::createQuickPopup(
+                "Practice Mode",
+                "Toggle Practice Mode?",
+                "Cancel", "Confirm",
+                [this, sender](auto*, bool btn2) {
+                    if (btn2) {
+                        g_bypassPracticeConfirm = true;
+                        PauseLayer::onPracticeMode(sender);
+                        g_bypassPracticeConfirm = false;
+                    }
+                }
+            );
+            return;
+        }
+        PauseLayer::onPracticeMode(sender);
     }
 };
 
@@ -304,6 +413,7 @@ class $modify(CMMLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
         addOrUpdateMenuButton(this, "btn-level-info", "show-in-level-info", "left-side-menu");
+        applyTransparentBG(this);
         return true;
     }
 
@@ -320,6 +430,7 @@ class $modify(CMMLevelSelectLayer, LevelSelectLayer) {
     bool init(int page) {
         if (!LevelSelectLayer::init(page)) return false;
         addOrUpdateMenuButton(this, "btn-level-select", "show-in-level-select", nullptr);
+        applyTransparentBG(this);
         return true;
     }
 };
@@ -328,6 +439,7 @@ class $modify(CMMGJGarageLayer, GJGarageLayer) {
     bool init() {
         if (!GJGarageLayer::init()) return false;
         addOrUpdateMenuButton(this, "btn-garage", "show-in-garage", nullptr);
+        applyTransparentBG(this);
         return true;
     }
 };
@@ -336,6 +448,7 @@ class $modify(CMMLevelBrowserLayer, LevelBrowserLayer) {
     bool init(GJSearchObject* search) {
         if (!LevelBrowserLayer::init(search)) return false;
         addOrUpdateMenuButton(this, "btn-level-browser", "show-in-level-browser", nullptr);
+        applyTransparentBG(this);
         return true;
     }
 };
@@ -344,6 +457,7 @@ class $modify(CMMCreatorLayer, CreatorLayer) {
     bool init() {
         if (!CreatorLayer::init()) return false;
         addOrUpdateMenuButton(this, "btn-creator", "show-in-creator", nullptr);
+        applyTransparentBG(this);
         return true;
     }
 };
@@ -356,11 +470,11 @@ class $modify(CMMEditLevelLayer, EditLevelLayer) {
         }
         if (!EditLevelLayer::init(level)) return false;
         addOrUpdateMenuButton(this, "btn-edit-level", "show-in-edit-level", nullptr);
+        applyTransparentBG(this);
         return true;
     }
 
     void onShare(CCObject* sender) {
-        // Keep m_isVerified set so the share/upload popup sees it as verified
         if (ModState::verifyHack() && m_level) {
             m_level->m_isVerified = 1;
             m_level->m_isVerifiedRaw = true;
@@ -372,6 +486,10 @@ class $modify(CMMEditLevelLayer, EditLevelLayer) {
 class $modify(CMMPlayLayer, PlayLayer) {
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (ModState::autoLDM() && level && level->m_lowDetailMode) {
+            level->m_lowDetailModeToggled = true;
+        }
+
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
 
         if (auto hud = PhysicsHUD::create()) {
@@ -391,6 +509,11 @@ class $modify(CMMPlayLayer, PlayLayer) {
         tint->setID(fmt::format("{}/noclip-tint", Mod::get()->getID()));
         this->addChild(tint, 190);
 
+        auto accent = ModState::getAccentColor();
+        auto deathFlash = CCLayerColor::create({accent.r, accent.g, accent.b, 0}, winSize.width, winSize.height);
+        deathFlash->setID(fmt::format("{}/custom-death-flash", Mod::get()->getID()));
+        this->addChild(deathFlash, 191);
+
         auto ncLabel = CCLabelBMFont::create("", "bigFont.fnt");
         ncLabel->setScale(0.32f);
         ncLabel->setAnchorPoint({1.f, 1.f});
@@ -400,7 +523,7 @@ class $modify(CMMPlayLayer, PlayLayer) {
         this->addChild(ncLabel, 200);
 
         auto labelsHud = CCLabelBMFont::create("", "bigFont.fnt");
-        labelsHud->setScale(0.28f);
+        labelsHud->setScale(0.26f);
         labelsHud->setAnchorPoint({0.f, 1.f});
         labelsHud->setPosition({10.f, winSize.height - 10.f});
         labelsHud->setID(fmt::format("{}/labels-hud", Mod::get()->getID()));
@@ -420,6 +543,16 @@ class $modify(CMMPlayLayer, PlayLayer) {
         g_noclipWasInHazard = false;
         g_noclipForceKill = false;
         g_deathTintAlpha = 0.f;
+        g_customDeathFlashAlpha = 0.f;
+        g_pendingInstantRestart = false;
+
+        g_sessionTime = 0.f;
+        g_totalDeaths = 0;
+        g_tpsCounter = 0;
+        g_tpsTimer = 0.f;
+        g_tpsDisplay = 0;
+        g_clickTimes.clear();
+        g_runHistory.clear();
 
         g_runStartPercent = 0.f;
         g_bestRunPercent = 0.f;
@@ -431,7 +564,13 @@ class $modify(CMMPlayLayer, PlayLayer) {
         return true;
     }
 
+    void showNewBest(bool newReward, int orbs, int diamonds, bool demonKey, bool noRetry, bool noTitle) {
+        if (ModState::noNewBestPopup()) return;
+        PlayLayer::showNewBest(newReward, orbs, diamonds, demonKey, noRetry, noTitle);
+    }
+
     void levelComplete() {
+        recordRunHistory(g_runStartPercent, 100.f);
         if (ModState::isSafeModeEffective()) {
             bool oldTest = m_isTestMode;
             int oldNormal = m_level ? m_level->m_normalPercent.value() : 0;
@@ -457,9 +596,9 @@ class $modify(CMMPlayLayer, PlayLayer) {
 
             if (!g_noclipWasInHazard) {
                 ++g_noclipDeathCount;
+                ++g_totalDeaths;
                 g_noclipWasInHazard = true;
 
-                // Death count kill limit
                 if (ModState::noclipDeathLimitEnabled() && g_noclipDeathCount >= ModState::getNoclipDeathLimit()) {
                     g_noclipForceKill = true;
                     PlayLayer::destroyPlayer(player, obj);
@@ -471,8 +610,15 @@ class $modify(CMMPlayLayer, PlayLayer) {
             if (ModState::noclipDeathTint()) {
                 g_deathTintAlpha = 95.f;
             }
-
             return;
+        }
+
+        if (obj != m_anticheatSpike) {
+            ++g_totalDeaths;
+            recordRunHistory(g_runStartPercent, std::clamp(this->getCurrentPercent(), 0.f, 100.f));
+            if (ModState::customDeathEffect()) {
+                g_customDeathFlashAlpha = 140.f;
+            }
         }
 
         if (m_objectLayer) {
@@ -484,6 +630,11 @@ class $modify(CMMPlayLayer, PlayLayer) {
         }
 
         PlayLayer::destroyPlayer(player, obj);
+
+        // Reliable Instant Restart: trigger resetLevel() on the very next scheduler frame
+        if (ModState::instantRestart() && obj != m_anticheatSpike) {
+            g_pendingInstantRestart = true;
+        }
     }
 
     void delayedResetLevel() {
@@ -491,11 +642,11 @@ class $modify(CMMPlayLayer, PlayLayer) {
             this->resetLevel();
             return;
         }
-
         PlayLayer::delayedResetLevel();
     }
 
     void resetLevel() {
+        g_pendingInstantRestart = false;
         g_noclipTotalFrames = 0;
         g_noclipHitFrames = 0;
         g_noclipDeathCount = 0;
@@ -571,6 +722,10 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
         ReplayBot::onHandleButton(down, button, isPlayer1);
 
+        if (down) {
+            g_clickTimes.push_back(g_sessionTime);
+        }
+
         if (ModState::inputIndicator()) {
             if (auto pl = PlayLayer::get()) {
                 if (pl->m_objectLayer) {
@@ -592,14 +747,13 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         if (!isHalfTick) {
             ReplayBot::onProcessTick(this);
+            ++g_tpsCounter;
         }
-
         GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
     }
 
     void shakeCamera(float duration, float strength, float interval) {
         if (ModState::noShake()) return;
-
         GJBaseGameLayer::shakeCamera(duration, strength, interval);
     }
 };
@@ -607,14 +761,17 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
 class $modify(CMMPlayerObject, PlayerObject) {
     void playDeathEffect() {
         if (ModState::noDeathEffect()) return;
-
         PlayerObject::playDeathEffect();
     }
 
     void playSpawnEffect() {
         if (ModState::noRespawnBlink()) return;
-
         PlayerObject::playSpawnEffect();
+    }
+
+    void playSpiderDashEffect(CCPoint from, CCPoint to) {
+        if (ModState::noSpiderDash()) return;
+        PlayerObject::playSpiderDashEffect(from, to);
     }
 };
 
@@ -633,7 +790,6 @@ class $modify(CMMHardStreak, HardStreak) {
 class $modify(CMMCircleWave, CCCircleWave) {
     void draw() {
         if (ModState::noCircles() && PlayLayer::get()) return;
-
         CCCircleWave::draw();
     }
 };
@@ -641,7 +797,6 @@ class $modify(CMMCircleWave, CCCircleWave) {
 class $modify(CMMParticles, CCParticleSystemQuad) {
     void draw() {
         if (ModState::noParticles() && PlayLayer::get()) return;
-
         CCParticleSystemQuad::draw();
     }
 };
@@ -649,22 +804,18 @@ class $modify(CMMParticles, CCParticleSystemQuad) {
 class $modify(CMMGJGameLevel, GJGameLevel) {
     void savePercentage(int percent, bool isPracticeMode, int clicks, int attempts, bool isChkValid) {
         if (ModState::isSafeModeEffective()) return;
-
         GJGameLevel::savePercentage(percent, isPracticeMode, clicks, attempts, isChkValid);
     }
 };
 
 class $modify(CMMGameManager, GameManager) {
-
     bool isIconUnlocked(int id, IconType type) {
         if (ModState::unlockIcons()) return true;
-
         return GameManager::isIconUnlocked(id, type);
     }
 
     bool isColorUnlocked(int id, UnlockType type) {
         if (ModState::unlockColors()) return true;
-
         return GameManager::isColorUnlocked(id, type);
     }
 };
@@ -672,9 +823,12 @@ class $modify(CMMGameManager, GameManager) {
 class $modify(CMMScheduler, CCScheduler) {
 
     void update(float dt) {
+        float realDt = std::max(dt, 0.0001f);
+        float instFps = 1.0f / realDt;
+        g_fpsSmoothed = g_fpsSmoothed * 0.9f + instFps * 0.1f;
+
         bool inLevel = PlayLayer::get() != nullptr;
         bool speedActive = ModState::speedhack() && inLevel;
-
         float mult = speedActive ? ModState::getSpeedMultiplier() : 1.0f;
 
         if (speedActive) {
@@ -686,6 +840,76 @@ class $modify(CMMScheduler, CCScheduler) {
         CCScheduler::update(dt);
 
         if (auto pl = PlayLayer::get()) {
+            // Execute next-frame Instant Restart cleanly outside destroyPlayer stack
+            if (g_pendingInstantRestart) {
+                g_pendingInstantRestart = false;
+                pl->resetLevel();
+                return;
+            }
+
+            g_sessionTime += realDt;
+            g_tpsTimer += realDt;
+            if (g_tpsTimer >= 1.0f) {
+                g_tpsDisplay = g_tpsCounter;
+                g_tpsCounter = 0;
+                g_tpsTimer = 0.f;
+            }
+
+            while (!g_clickTimes.empty() && (g_sessionTime - g_clickTimes.front()) > 1.0f) {
+                g_clickTimes.pop_front();
+            }
+
+            // Hide Pause Button
+            if (pl->m_uiLayer) {
+                if (auto pauseMenu = pl->m_uiLayer->getChildByID("pause-button-menu")) {
+                    pauseMenu->setVisible(!ModState::hidePauseButton());
+                }
+            }
+
+            // Player visual/cheat tweaks
+            auto applyPlayerTweaks = [&](PlayerObject* p, float hueOffset) {
+                if (!p) return;
+                if (ModState::forceGhost()) {
+                    p->toggleGhostEffect(static_cast<GhostType>(1));
+                }
+                if (ModState::forceTrail() && p->m_regularTrail) {
+                    p->m_regularTrail->resumeStroke();
+                }
+                if (ModState::longerTrail() && p->m_regularTrail) {
+                    p->m_regularTrail->setOpacity(255);
+                }
+                if (ModState::noShipFire() && p->m_shipClickParticles) {
+                    p->m_shipClickParticles->setVisible(false);
+                }
+                if (ModState::noRobotFire() && p->m_robotBurstParticles) {
+                    p->m_robotBurstParticles->setVisible(false);
+                }
+                if (ModState::noDashFire() && p->m_dashFireSprite) {
+                    p->m_dashFireSprite->setVisible(false);
+                }
+                if (ModState::noGlow() && p->m_iconGlow) {
+                    p->m_iconGlow->setVisible(false);
+                }
+                if (ModState::rgbIcons()) {
+                    ccColor3B c1 = hsvToRgb(g_rgbHue + hueOffset, 0.92f, 1.0f);
+                    ccColor3B c2 = hsvToRgb(g_rgbHue + hueOffset + 120.f, 0.92f, 1.0f);
+                    p->setColor(c1);
+                    p->setSecondColor(c2);
+                    if (ModState::iconEffects() && p->m_iconGlow) {
+                        p->m_iconGlow->setColor(c1);
+                    }
+                }
+            };
+
+            if (ModState::rgbIcons()) {
+                g_rgbHue = std::fmod(g_rgbHue + realDt * 95.f, 360.f);
+            }
+
+            applyPlayerTweaks(pl->m_player1, 0.f);
+            if (pl->m_gameState.m_isDualMode) {
+                applyPlayerTweaks(pl->m_player2, 180.f);
+            }
+
             // Update best run percentage for Labels tab
             float curPct = std::clamp(pl->getCurrentPercent(), 0.f, 100.f);
             float runLen = std::max(0.f, curPct - g_runStartPercent);
@@ -729,7 +953,6 @@ class $modify(CMMScheduler, CCScheduler) {
 
                 g_noclipHitThisFrame = false;
 
-                // Accuracy kill limit
                 if (ModState::noclipAccLimitEnabled() && g_noclipTotalFrames >= 10 && pl->m_player1) {
                     float acc = 100.f * static_cast<float>(g_noclipTotalFrames - g_noclipHitFrames) / static_cast<float>(g_noclipTotalFrames);
                     if (acc < ModState::getNoclipAccLimit()) {
@@ -746,6 +969,16 @@ class $modify(CMMScheduler, CCScheduler) {
                     g_deathTintAlpha = std::max(0.f, g_deathTintAlpha - dt * 380.f);
                 }
                 tint->setOpacity(static_cast<GLubyte>(g_deathTintAlpha));
+            }
+
+            auto flashId = fmt::format("{}/custom-death-flash", Mod::get()->getID());
+            if (auto flash = static_cast<CCLayerColor*>(pl->getChildByID(flashId))) {
+                auto accent = ModState::getAccentColor();
+                flash->setColor(accent);
+                if (g_customDeathFlashAlpha > 0.f) {
+                    g_customDeathFlashAlpha = std::max(0.f, g_customDeathFlashAlpha - realDt * 420.f);
+                }
+                flash->setOpacity(static_cast<GLubyte>(g_customDeathFlashAlpha));
             }
 
             float acc = (g_noclipTotalFrames > 0)
@@ -774,7 +1007,7 @@ class $modify(CMMScheduler, CCScheduler) {
                 }
             }
 
-            // New top-left Labels HUD stack
+            // Top-left Labels / Statistics HUD stack
             auto lblId = fmt::format("{}/labels-hud", Mod::get()->getID());
             if (auto labelsHud = static_cast<CCLabelBMFont*>(pl->getChildByID(lblId))) {
                 std::ostringstream ss;
@@ -797,7 +1030,47 @@ class $modify(CMMScheduler, CCScheduler) {
                     any = true;
                 }
                 if (ModState::labelNoclipDeaths()) {
-                    ss << fmt::format("Deaths: {}\n", g_noclipDeathCount);
+                    ss << fmt::format("NC Deaths: {}\n", g_noclipDeathCount);
+                    any = true;
+                }
+                if (ModState::labelFPS()) {
+                    ss << fmt::format("FPS: {:.0f}\n", g_fpsSmoothed);
+                    any = true;
+                }
+                if (ModState::labelCPS()) {
+                    ss << fmt::format("CPS: {}\n", g_clickTimes.size());
+                    any = true;
+                }
+                if (ModState::labelTPS()) {
+                    ss << fmt::format("TPS: {}\n", g_tpsDisplay);
+                    any = true;
+                }
+                if (ModState::labelPctAcc()) {
+                    ss << fmt::format("Progress: {:.2f}%\n", curPct);
+                    any = true;
+                }
+                if (ModState::labelBestPct() && pl->m_level) {
+                    ss << fmt::format("Best: {}%\n", pl->m_level->m_normalPercent.value());
+                    any = true;
+                }
+                if (ModState::labelSessionTimer()) {
+                    int totalSec = static_cast<int>(g_sessionTime);
+                    int mins = totalSec / 60;
+                    int secs = totalSec % 60;
+                    ss << fmt::format("Time: {:02d}:{:02d}\n", mins, secs);
+                    any = true;
+                }
+                if (ModState::labelTotalDeaths()) {
+                    ss << fmt::format("Deaths: {}\n", g_totalDeaths);
+                    any = true;
+                }
+                if (ModState::labelRunHistory() && !g_runHistory.empty()) {
+                    ss << "Runs: ";
+                    for (size_t i = 0; i < g_runHistory.size(); ++i) {
+                        if (i > 0) ss << ", ";
+                        ss << g_runHistory[i];
+                    }
+                    ss << "\n";
                     any = true;
                 }
 
