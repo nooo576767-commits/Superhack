@@ -22,6 +22,8 @@ protected:
     };
 
     Tab m_currentTab = Tab::Player;
+    int m_tabPage = 0;
+
     CCLayerColor* m_bgPanel = nullptr;
     CCLayerColor* m_headerBar = nullptr;
     CCNode* m_borderNode = nullptr;
@@ -36,6 +38,7 @@ protected:
     void rebuildTabs();
     void buildTabContent();
     void switchTab(Tab tab);
+    void addPager(CCMenu* menu, int totalPages);
 
     void addHairlineBorder(CCNode* parent, float x, float y, float w, float h, ccColor3B color, GLubyte alpha);
     void addSharpToggle(CCMenu* menu, float x, float y, char const* label, bool value, SEL_MenuHandler cb, bool isCheat = false, int tag = 0);
@@ -43,6 +46,7 @@ protected:
 
     // Navigation & close
     void onTabSelect(CCObject* sender);
+    void onChangePage(CCObject* sender);
     void onCloseCustom(CCObject* sender);
 
     // Player tab
@@ -57,6 +61,9 @@ protected:
     void onApplyTypedSpeed(CCObject* sender);
     void onSetSpeedPreset(CCObject* sender);
 
+    // Player Page 2 (QoL & Cheats)
+    void onTogglePlayerFlag(CCObject* sender);
+
     // Replay tab
     void onSetReplayMode(CCObject* sender);
     void onToggleCheckpointSync(CCObject* sender);
@@ -67,23 +74,17 @@ protected:
     void onReplayClear(CCObject* sender);
 
     // Editor tab
-    void onToggleVerifyHack(CCObject* sender);
-    void onToggleCopyHack(CCObject* sender);
+    void onToggleEditorFlag(CCObject* sender);
+    void onResetEditorPercent(CCObject* sender);
 
     // Visual tab
     void onToggleHitboxes(CCObject* sender);
     void onOpenHitboxSettings(CCObject* sender);
-    void onToggleInputIndicator(CCObject* sender);
-    void onToggleNoWavePulse(CCObject* sender);
-    void onToggleNoCircles(CCObject* sender);
-    void onToggleNoRespawnBlink(CCObject* sender);
+    void onToggleVisualFlag(CCObject* sender);
     void onChangeWaveThickness(CCObject* sender);
 
     // Labels tab
-    void onToggleLabelAttempt(CCObject* sender);
-    void onToggleLabelBestRun(CCObject* sender);
-    void onToggleLabelNoclipAcc(CCObject* sender);
-    void onToggleLabelNoclipDeaths(CCObject* sender);
+    void onToggleLabelFlag(CCObject* sender);
 
     // Icons & QOL tab
     void onToggleUnlockIcons(CCObject* sender);
@@ -94,7 +95,7 @@ protected:
     void onToggleNoParticles(CCObject* sender);
     void onToggleNoShake(CCObject* sender);
     void onToggleNoDeathEffect(CCObject* sender);
-    void onToggleInstantRestart(CCObject* sender);
+    void onToggleNoShaders(CCObject* sender);
 
     // Settings tab
     void onSelectAccent(CCObject* sender);
