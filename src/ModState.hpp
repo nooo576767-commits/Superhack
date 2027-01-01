@@ -59,7 +59,7 @@ namespace ModState {
         Mod::get()->setSavedValue<float>("speedhack-value", value);
     }
 
-    // Player settings
+    // Player & QoL settings
     inline bool noclip()          { return getBool("noclip"); }
     inline bool safeMode()        { return getBool("safe-mode"); }
     inline bool autoSafeMode()    { return getBool("auto-safe-mode", true); }
@@ -69,7 +69,24 @@ namespace ModState {
     inline bool noclipAccuracy()  { return getBool("noclip-accuracy", true); }
     inline bool noclipDeaths()    { return getBool("noclip-deaths", true); }
     inline bool noclipDeathTint() { return getBool("noclip-death-tint", true); }
+
     inline bool instantRestart()  { return getBool("instant-restart"); }
+    inline bool confirmRestart()  { return getBool("confirm-restart"); }
+    inline bool confirmPractice() { return getBool("confirm-practice"); }
+    inline bool noNewBestPopup()  { return getBool("no-new-best-popup"); }
+    inline bool hidePauseButton() { return getBool("hide-pause-button"); }
+    inline bool autoLDM()         { return getBool("auto-ldm"); }
+    inline bool noShaders()       { return getBool("no-shaders"); }
+
+    // Gameplay cheats
+    inline bool forceGhost()      { return getBool("force-ghost"); }
+    inline bool forceTrail()      { return getBool("force-trail"); }
+    inline bool noShipFire()      { return getBool("no-ship-fire"); }
+    inline bool noRobotFire()     { return getBool("no-robot-fire"); }
+    inline bool noDashFire()      { return getBool("no-dash-fire"); }
+    inline bool noSpiderDash()    { return getBool("no-spider-dash"); }
+    inline bool noStaticCamera()  { return getBool("no-static-camera"); }
+    inline bool instantMirror()   { return getBool("instant-mirror"); }
 
     // Noclip kill limits
     inline bool noclipAccLimitEnabled()   { return getBool("noclip-acc-limit-on", false); }
@@ -92,28 +109,51 @@ namespace ModState {
         Mod::get()->setSavedValue<int>("noclip-death-limit", std::clamp(v, 1, 999));
     }
 
-    // Labels tab toggles
+    // Labels / Statistics tab toggles
     inline bool labelAttempt()      { return getBool("label-attempt", false); }
     inline bool labelBestRun()      { return getBool("label-best-run", false); }
     inline bool labelNoclipAcc()    { return getBool("label-noclip-acc", false); }
     inline bool labelNoclipDeaths() { return getBool("label-noclip-deaths", false); }
+    inline bool labelFPS()          { return getBool("label-fps", false); }
+    inline bool labelCPS()          { return getBool("label-cps", false); }
+    inline bool labelTPS()          { return getBool("label-tps", false); }
+    inline bool labelPctAcc()       { return getBool("label-pct-acc", false); }
+    inline bool labelBestPct()      { return getBool("label-best-pct", false); }
+    inline bool labelSessionTimer() { return getBool("label-session-timer", false); }
+    inline bool labelTotalDeaths()  { return getBool("label-total-deaths", false); }
+    inline bool labelRunHistory()   { return getBool("label-run-history", false); }
 
     // Editor hacks
-    inline bool verifyHack()      { return getBool("verify-hack"); }
-    inline bool copyHack()        { return getBool("copy-hack"); }
+    inline bool verifyHack()          { return getBool("verify-hack"); }
+    inline bool copyHack()            { return getBool("copy-hack"); }
+    inline bool sliderLimitBypass()   { return getBool("slider-limit-bypass"); }
+    inline bool customObjectLimit()   { return getBool("custom-object-limit"); }
+    inline bool freeScroll()          { return getBool("free-scroll"); }
+    inline bool showTriggers()        { return getBool("show-triggers"); }
+    inline bool forceObjectVis()      { return getBool("force-object-vis"); }
+    inline bool hideEditorButtons()   { return getBool("hide-editor-buttons"); }
 
     // Visual & Hitboxes
-    inline bool showHitboxes()    { return getBool("show-hitboxes"); }
-    inline bool hitboxFill()      { return getBool("hitbox-fill", true); }
-    inline bool hitboxOnDeath()   { return getBool("hitbox-on-death"); }
-    inline bool hitboxTrail()     { return getBool("hitbox-trail"); }
-    inline bool inputIndicator()  { return getBool("input-indicator"); }
-    inline bool noParticles()     { return getBool("no-particles"); }
-    inline bool noShake()         { return getBool("no-shake"); }
-    inline bool noDeathEffect()   { return getBool("no-death-effect"); }
-    inline bool noWavePulse()     { return getBool("no-wave-pulse"); }
-    inline bool noCircles()       { return getBool("no-circles"); }
-    inline bool noRespawnBlink()  { return getBool("no-respawn-blink"); }
+    inline bool showHitboxes()      { return getBool("show-hitboxes"); }
+    inline bool hitboxFill()        { return getBool("hitbox-fill", true); }
+    inline bool hitboxOnDeath()     { return getBool("hitbox-on-death"); }
+    inline bool hitboxTrail()       { return getBool("hitbox-trail"); }
+    inline bool inputIndicator()    { return getBool("input-indicator"); }
+    inline bool noParticles()       { return getBool("no-particles"); }
+    inline bool noShake()           { return getBool("no-shake"); }
+    inline bool noDeathEffect()     { return getBool("no-death-effect"); }
+    inline bool noWavePulse()       { return getBool("no-wave-pulse"); }
+    inline bool noCircles()         { return getBool("no-circles"); }
+    inline bool noRespawnBlink()    { return getBool("no-respawn-blink"); }
+
+    inline bool rgbIcons()          { return getBool("rgb-icons"); }
+    inline bool iconEffects()       { return getBool("icon-effects"); }
+    inline bool transparentBG()     { return getBool("transparent-bg"); }
+    inline bool transparentLists()  { return getBool("transparent-lists"); }
+    inline bool noGlow()            { return getBool("no-glow"); }
+    inline bool longerTrail()       { return getBool("longer-trail"); }
+    inline bool customDeathEffect() { return getBool("custom-death-effect"); }
+    inline bool noLightning()       { return getBool("no-lightning"); }
 
     inline float getWaveThickness() {
         return std::clamp(Mod::get()->getSavedValue<float>("wave-thickness", 1.0f), 0.1f, 3.0f);
@@ -152,7 +192,7 @@ namespace ModState {
     inline bool isAnyCheatActive() {
         bool speedCheat = speedhack() && std::abs(getSpeedMultiplier() - 1.0f) > 0.001f;
         bool replayCheat = static_cast<int>(ReplayBot::getMode()) == 2; // ReplayBot::Mode::Play
-        return noclip() || speedCheat || replayCheat || physics21();
+        return noclip() || speedCheat || replayCheat || physics21() || noStaticCamera() || instantMirror() || forceObjectVis();
     }
 
     inline bool isSafeModeEffective() {
