@@ -544,6 +544,30 @@ class $modify(CMMPlayLayer, PlayLayer) {
 
 class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
 
+    void resetLevelVariables() {
+        if (ModState::physics21() && m_levelSettings) {
+            bool oldEnable22 = m_levelSettings->m_enable22Changes;
+            bool oldFixGravity = m_levelSettings->m_fixGravityBug;
+            bool oldStaticRot = m_levelSettings->m_allowStaticRotate;
+            bool oldRevSync = m_levelSettings->m_reverseSync;
+
+            m_levelSettings->m_enable22Changes = false;
+            m_levelSettings->m_fixGravityBug = false;
+            m_levelSettings->m_allowStaticRotate = false;
+            m_levelSettings->m_reverseSync = false;
+
+            GJBaseGameLayer::resetLevelVariables();
+
+            m_levelSettings->m_enable22Changes = oldEnable22;
+            m_levelSettings->m_fixGravityBug = oldFixGravity;
+            m_levelSettings->m_allowStaticRotate = oldStaticRot;
+            m_levelSettings->m_reverseSync = oldRevSync;
+            return;
+        }
+
+        GJBaseGameLayer::resetLevelVariables();
+    }
+
     void handleButton(bool down, int button, bool isPlayer1) {
         ReplayBot::onHandleButton(down, button, isPlayer1);
 
