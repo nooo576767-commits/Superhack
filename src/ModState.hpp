@@ -4,6 +4,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <fmt/format.h>
 #include <string_view>
 
 using namespace geode::prelude;
@@ -27,7 +28,9 @@ namespace ModState {
         ccColor3B color;
     };
 
-    inline const std::array<Accent, 6> ACCENTS = {{
+    // Index 0 is Gray (default SH accent color)
+    inline const std::array<Accent, 7> ACCENTS = {{
+        {"Gray",   {155, 160, 170}},
         {"Lime",   {100, 255, 0}},
         {"Cyan",   {0, 220, 255}},
         {"Purple", {175, 90, 255}},
@@ -67,6 +70,33 @@ namespace ModState {
     inline bool noclipDeathTint() { return getBool("noclip-death-tint", true); }
     inline bool instantRestart()  { return getBool("instant-restart"); }
 
+    // Noclip kill limits
+    inline bool noclipAccLimitEnabled()   { return getBool("noclip-acc-limit-on", false); }
+    inline void setNoclipAccLimitEnabled(bool v) { setBool("noclip-acc-limit-on", v); }
+
+    inline float getNoclipAccLimit() {
+        return std::clamp(Mod::get()->getSavedValue<float>("noclip-acc-limit", 80.0f), 1.0f, 100.0f);
+    }
+    inline void setNoclipAccLimit(float v) {
+        Mod::get()->setSavedValue<float>("noclip-acc-limit", std::clamp(v, 1.0f, 100.0f));
+    }
+
+    inline bool noclipDeathLimitEnabled() { return getBool("noclip-death-limit-on", false); }
+    inline void setNoclipDeathLimitEnabled(bool v) { setBool("noclip-death-limit-on", v); }
+
+    inline int getNoclipDeathLimit() {
+        return std::clamp(Mod::get()->getSavedValue<int>("noclip-death-limit", 3), 1, 999);
+    }
+    inline void setNoclipDeathLimit(int v) {
+        Mod::get()->setSavedValue<int>("noclip-death-limit", std::clamp(v, 1, 999));
+    }
+
+    // Labels tab toggles
+    inline bool labelAttempt()      { return getBool("label-attempt", false); }
+    inline bool labelBestRun()      { return getBool("label-best-run", false); }
+    inline bool labelNoclipAcc()    { return getBool("label-noclip-acc", false); }
+    inline bool labelNoclipDeaths() { return getBool("label-noclip-deaths", false); }
+
     // Editor hacks
     inline bool verifyHack()      { return getBool("verify-hack"); }
     inline bool copyHack()        { return getBool("copy-hack"); }
@@ -92,20 +122,23 @@ namespace ModState {
         Mod::get()->setSavedValue<float>("wave-thickness", std::clamp(value, 0.1f, 3.0f));
     }
 
-    inline int getHitboxColorIndex(std::string_view key, int fallback) {
-        int idx = Mod::get()->getSavedValue<int>(key, fallback);
-        if (idx < 0 || idx >= static_cast<int>(ACCENTS.size())) return 0;
-        return idx;
+    // Custom RGB Hitbox colors (used by GD-style Color Picker)
+    inline ccColor3B getHitboxColor(std::string_view key, ccColor3B fallback) {
+        int r = std::clamp(Mod::get()->getSavedValue<int>(fmt::format("{}-r", key), fallback.r), 0, 255);
+        int g = std::clamp(Mod::get()->getSavedValue<int>(fmt::format("{}-g", key), fallback.g), 0, 255);
+        int b = std::clamp(Mod::get()->getSavedValue<int>(fmt::format("{}-b", key), fallback.b), 0, 255);
+        return {static_cast<GLubyte>(r), static_cast<GLubyte>(g), static_cast<GLubyte>(b)};
     }
 
-    inline void setHitboxColorIndex(std::string_view key, int idx) {
-        idx = std::clamp(idx, 0, static_cast<int>(ACCENTS.size()) - 1);
-        Mod::get()->setSavedValue<int>(key, idx);
+    inline void setHitboxColor(std::string_view key, ccColor3B c) {
+        Mod::get()->setSavedValue<int>(fmt::format("{}-r", key), c.r);
+        Mod::get()->setSavedValue<int>(fmt::format("{}-g", key), c.g);
+        Mod::get()->setSavedValue<int>(fmt::format("{}-b", key), c.b);
     }
 
-    inline ccColor3B getHitboxHazardColor() { return ACCENTS[getHitboxColorIndex("hb-hazard-color", 3)].color; }
-    inline ccColor3B getHitboxSolidColor()  { return ACCENTS[getHitboxColorIndex("hb-solid-color", 1)].color; }
-    inline ccColor3B getHitboxPlayerColor() { return ACCENTS[getHitboxColorIndex("hb-player-color", 0)].color; }
+    inline ccColor3B getHitboxHazardColor() { return getHitboxColor("hb-hazard", {255, 65, 75}); }
+    inline ccColor3B getHitboxSolidColor()  { return getHitboxColor("hb-solid",  {0, 220, 255}); }
+    inline ccColor3B getHitboxPlayerColor() { return getHitboxColor("hb-player", {100, 255, 0}); }
 
     // Icons & HUD
     inline bool unlockIcons()    { return getBool("unlock-icons"); }
@@ -129,7 +162,7 @@ namespace ModState {
         return Mod::get()->getSettingValue<bool>(settingKey);
     }
 
-    // Accent color
+    // Accent color (default 0 = Gray)
     inline int getAccentIndex() {
         int index = Mod::get()->getSavedValue<int>("accent-index", 0);
         if (index < 0 || index >= static_cast<int>(ACCENTS.size())) return 0;
@@ -219,7 +252,7 @@ namespace ModState {
     }
 
     inline void resetUIToDefaults() {
-        setAccentIndex(0);
+        setAccentIndex(0); // Gray
         setOpacityPercent(82);
         setButtonScale(1.0f);
         setButtonCorner(Corner::TopRight);
