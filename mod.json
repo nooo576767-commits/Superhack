@@ -11,9 +11,9 @@
     },
     "id": "special.superhack",
     "name": "Superhack",
-    "version": "v1.3.0",
+    "version": "v1.4.0",
     "developer": "Special",
-    "description": "Sharp, translucent mod menu for Android with Auto Safe Mode, Editor Hacks, Replay Input Editor, Input Indicator, and Speedhack audio sync.",
+    "description": "Sharp, translucent mod menu for Android with Auto Safe Mode, Labels, GD Color Picker Hitboxes, Noclip Limits, Editor Hacks, Replay Input Editor, and Speedhack audio sync.",
     "settings": {
         "show-in-main-menu": {
             "name": "Show in Main Menu",
