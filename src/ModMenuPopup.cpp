@@ -268,6 +268,7 @@ void ModMenuPopup::buildTabContent() {
         this->addSharpToggle(menu, leftX,  164.f, "Speedhack",       ModState::speedhack(),      menu_selector(ModMenuPopup::onToggleSpeedhack), true);
         this->addSharpToggle(menu, rightX, 164.f, "Auto Safe Mode",  ModState::autoSafeMode(),   menu_selector(ModMenuPopup::onToggleAutoSafeMode));
         this->addSharpToggle(menu, leftX,  134.f, "Audio Sync",      ModState::speedhackAudio(), menu_selector(ModMenuPopup::onToggleSpeedhackAudio));
+        this->addSharpToggle(menu, rightX, 134.f, "2.1 Physics",     ModState::physics21(),      menu_selector(ModMenuPopup::onTogglePhysics21), true);
 
         auto div = CCLayerColor::create({140, 145, 152, 60}, m_size.width - 40.f, 1.f);
         div->setPosition({20.f, 108.f});
@@ -547,6 +548,7 @@ void ModMenuPopup::onToggleSafeMode(CCObject*)       { ModState::setBool("safe-m
 void ModMenuPopup::onToggleAutoSafeMode(CCObject*)   { ModState::setBool("auto-safe-mode", !ModState::autoSafeMode()); this->buildTabContent(); }
 void ModMenuPopup::onToggleSpeedhack(CCObject*)      { ModState::setBool("speedhack", !ModState::speedhack()); this->buildTabContent(); }
 void ModMenuPopup::onToggleSpeedhackAudio(CCObject*) { ModState::setBool("speedhack-audio", !ModState::speedhackAudio()); this->buildTabContent(); }
+void ModMenuPopup::onTogglePhysics21(CCObject*)      { ModState::setBool("physics-21", !ModState::physics21()); this->buildTabContent(); }
 
 void ModMenuPopup::onOpenNoclipSettings(CCObject*) {
     if (auto popup = NoclipSettingsPopup::create()) {
