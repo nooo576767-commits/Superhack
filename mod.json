@@ -10,6 +10,11 @@
             "importance": "recommended"
         }
     },
+    "resources": {
+        "files": [
+            "resources/soggy.png"
+        ]
+    },
     "id": "special.superhack",
     "name": "Superhack",
     "version": "v1.6.1",
