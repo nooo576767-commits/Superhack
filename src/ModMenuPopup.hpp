@@ -22,6 +22,7 @@ protected:
 
     Tab m_currentTab = Tab::Player;
     int m_tabPage = 0;
+    bool m_uiDropdownOpen = false;
 
     CCLayerColor* m_bgPanel = nullptr;
     CCLayerColor* m_headerBar = nullptr;
@@ -104,6 +105,8 @@ protected:
     void onResetDefaults(CCObject* sender);
     void onRunFeatureSearch(CCObject* sender);
     void onCycleKeybind(CCObject* sender);
+    void onToggleUIDropdown(CCObject* sender);
+    void onSelectUIMode(CCObject* sender);
     void onExportSettings(CCObject* sender);
     void onImportSettings(CCObject* sender);
     void onResetCurrentTab(CCObject* sender);
