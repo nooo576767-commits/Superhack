@@ -2,6 +2,7 @@
 #include "MegaHackPCMenu.hpp"
 #include "ModState.hpp"
 #include "ReplayBot.hpp"
+#include "Clickbot.hpp"
 #include "MacroListPopup.hpp"
 #include "ReplayEditorPopup.hpp"
 #include "NoclipSettingsPopup.hpp"
@@ -64,6 +65,7 @@ bool ModMenuPopup::init() {
 int ModMenuPopup::getPageCountForCurrentTab() const {
     switch (m_currentTab) {
         case Tab::Player:   return 3;
+        case Tab::Replay:   return 2;
         case Tab::Visual:   return 3;
         case Tab::Editor:   return 2;
         case Tab::Labels:   return 2;
@@ -123,7 +125,7 @@ void ModMenuPopup::rebuildFrame() {
     title->setPosition({12.f, m_size.height - headerH / 2.f});
     m_borderNode->addChild(title);
 
-    auto ver = CCLabelBMFont::create("v1.6.1", "chatFont.fnt");
+    auto ver = CCLabelBMFont::create("v1.6.2", "chatFont.fnt");
     ver->setScale(0.62f);
     ver->setAnchorPoint({0.f, 0.5f});
     ver->setColor(accent);
@@ -383,30 +385,75 @@ void ModMenuPopup::buildTabContent() {
         this->addPager(menu, 3);
     }
     else if (m_currentTab == Tab::Replay) {
-        auto mode = ReplayBot::getMode();
-        this->addSharpButton(menu, 88.f,  row1, 118.f, 28.f, "OFF",    mode == ReplayBot::Mode::Off,    menu_selector(ModMenuPopup::onSetReplayMode), 0);
-        this->addSharpButton(menu, 230.f, row1, 118.f, 28.f, "RECORD", mode == ReplayBot::Mode::Record, menu_selector(ModMenuPopup::onSetReplayMode), 1);
-        this->addSharpButton(menu, 372.f, row1, 118.f, 28.f, "PLAY",   mode == ReplayBot::Mode::Play,   menu_selector(ModMenuPopup::onSetReplayMode), 2, true);
+        if (m_tabPage == 0) {
+            auto mode = ReplayBot::getMode();
+            this->addSharpButton(menu, 88.f,  row1, 118.f, 28.f, "OFF",    mode == ReplayBot::Mode::Off,    menu_selector(ModMenuPopup::onSetReplayMode), 0);
+            this->addSharpButton(menu, 230.f, row1, 118.f, 28.f, "RECORD", mode == ReplayBot::Mode::Record, menu_selector(ModMenuPopup::onSetReplayMode), 1);
+            this->addSharpButton(menu, 372.f, row1, 118.f, 28.f, "PLAY",   mode == ReplayBot::Mode::Play,   menu_selector(ModMenuPopup::onSetReplayMode), 2, true);
 
-        this->addSharpToggle(menu, leftX, row1 - 46.f, "Practice Checkpoint Sync", ReplayBot::isCheckpointSyncEnabled(), menu_selector(ModMenuPopup::onToggleCheckpointSync));
+            this->addSharpToggle(menu, leftX, row1 - 46.f, "Practice Checkpoint Sync", ReplayBot::isCheckpointSyncEnabled(), menu_selector(ModMenuPopup::onToggleCheckpointSync));
 
-        m_replayStatusLabel = CCLabelBMFont::create(ReplayBot::getStatusText().c_str(), "chatFont.fnt");
-        m_replayStatusLabel->setScale(0.82f);
-        m_replayStatusLabel->setColor(ModState::getAccentColor());
-        m_replayStatusLabel->setPosition({m_size.width / 2.f, row1 - 82.f});
-        m_contentNode->addChild(m_replayStatusLabel);
+            m_replayStatusLabel = CCLabelBMFont::create(ReplayBot::getStatusText().c_str(), "chatFont.fnt");
+            m_replayStatusLabel->setScale(0.80f);
+            m_replayStatusLabel->setColor(ModState::getAccentColor());
+            m_replayStatusLabel->setPosition({m_size.width / 2.f, row1 - 80.f});
+            m_contentNode->addChild(m_replayStatusLabel);
 
-        this->addSharpButton(menu, 62.f,  row1 - 122.f, 74.f, 26.f, "SAVE",   false, menu_selector(ModMenuPopup::onReplaySave));
-        this->addSharpButton(menu, 146.f, row1 - 122.f, 74.f, 26.f, "LOAD",   false, menu_selector(ModMenuPopup::onReplayLoad));
-        this->addSharpButton(menu, 230.f, row1 - 122.f, 74.f, 26.f, "MACROS", true,  menu_selector(ModMenuPopup::onOpenMacroManager));
-        this->addSharpButton(menu, 314.f, row1 - 122.f, 74.f, 26.f, "EDIT",   true,  menu_selector(ModMenuPopup::onOpenReplayEditor));
-        this->addSharpButton(menu, 398.f, row1 - 122.f, 74.f, 26.f, "CLEAR",  false, menu_selector(ModMenuPopup::onReplayClear));
+            this->addSharpButton(menu, 62.f,  row1 - 118.f, 74.f, 26.f, "SAVE",   false, menu_selector(ModMenuPopup::onReplaySave));
+            this->addSharpButton(menu, 146.f, row1 - 118.f, 74.f, 26.f, "LOAD",   false, menu_selector(ModMenuPopup::onReplayLoad));
+            this->addSharpButton(menu, 230.f, row1 - 118.f, 74.f, 26.f, "MACROS", true,  menu_selector(ModMenuPopup::onOpenMacroManager));
+            this->addSharpButton(menu, 314.f, row1 - 118.f, 74.f, 26.f, "EDIT",   true,  menu_selector(ModMenuPopup::onOpenReplayEditor));
+            this->addSharpButton(menu, 398.f, row1 - 118.f, 74.f, 26.f, "CLEAR",  false, menu_selector(ModMenuPopup::onReplayClear));
 
-        auto note = CCLabelBMFont::create("Sub-tick spam accuracy & drift-only frame fixes enabled.", "chatFont.fnt");
-        note->setScale(0.66f);
-        note->setColor({170, 175, 182});
-        note->setPosition({m_size.width / 2.f, 24.f});
-        m_contentNode->addChild(note);
+            auto note = CCLabelBMFont::create("Auto-off on complete. Default: Level_(Levelname).shreplay", "chatFont.fnt");
+            note->setScale(0.62f);
+            note->setAnchorPoint({0.f, 0.5f});
+            note->setColor({170, 175, 182});
+            note->setPosition({22.f, 18.f});
+            m_contentNode->addChild(note);
+        } else {
+            this->addSharpToggle(menu, leftX,  194.f, "Enable Clickbot",  ModState::clickbot(),           menu_selector(ModMenuPopup::onToggleClickbotFlag), false, 0);
+            this->addSharpToggle(menu, rightX, 194.f, "Release Sounds",   ModState::clickbotRelease(),    menu_selector(ModMenuPopup::onToggleClickbotFlag), false, 1);
+            this->addSharpToggle(menu, leftX,  164.f, "Replay Only",      ModState::clickbotReplayOnly(), menu_selector(ModMenuPopup::onToggleClickbotFlag), false, 2);
+
+            auto div = CCLayerColor::create({140, 145, 152, 60}, m_size.width - 40.f, 1.f);
+            div->setPosition({20.f, 140.f});
+            m_contentNode->addChild(div);
+
+            auto volLbl = CCLabelBMFont::create(fmt::format("VOLUME: {}%", static_cast<int>(ModState::getClickbotVolume() * 100.f + 0.5f)).c_str(), "bigFont.fnt");
+            volLbl->setScale(0.28f);
+            volLbl->setAnchorPoint({0.f, 0.5f});
+            volLbl->setColor(ModState::getAccentColor());
+            volLbl->setPosition({24.f, 114.f});
+            m_contentNode->addChild(volLbl);
+            this->addSharpButton(menu, 188.f, 114.f, 32.f, 20.f, "-", false, menu_selector(ModMenuPopup::onChangeClickbotVolume), -10);
+            this->addSharpButton(menu, 228.f, 114.f, 32.f, 20.f, "+", false, menu_selector(ModMenuPopup::onChangeClickbotVolume),  10);
+
+            auto ptLbl = CCLabelBMFont::create(fmt::format("PITCH VAR: {}%", static_cast<int>(ModState::getClickbotPitchVar() * 100.f + 0.5f)).c_str(), "bigFont.fnt");
+            ptLbl->setScale(0.28f);
+            ptLbl->setAnchorPoint({0.f, 0.5f});
+            ptLbl->setColor(ModState::getAccentColor());
+            ptLbl->setPosition({24.f, 84.f});
+            m_contentNode->addChild(ptLbl);
+            this->addSharpButton(menu, 188.f, 84.f, 32.f, 20.f, "-", false, menu_selector(ModMenuPopup::onChangeClickbotPitch), -2);
+            this->addSharpButton(menu, 228.f, 84.f, 32.f, 20.f, "+", false, menu_selector(ModMenuPopup::onChangeClickbotPitch),  2);
+
+            this->addSharpButton(menu, 356.f, 99.f, 134.f, 24.f, "RELOAD PACKS", true, menu_selector(ModMenuPopup::onReloadClickbotPacks));
+
+            auto packLbl = CCLabelBMFont::create(Clickbot::getPackSummary().c_str(), "chatFont.fnt");
+            packLbl->setScale(0.76f);
+            packLbl->setColor({220, 225, 232});
+            packLbl->setPosition({m_size.width / 2.f, 52.f});
+            m_contentNode->addChild(packLbl);
+
+            auto tip = CCLabelBMFont::create("Custom .wav/.ogg folder: Geode/config/special.superhack/clicks/", "chatFont.fnt");
+            tip->setScale(0.58f);
+            tip->setAnchorPoint({0.f, 0.5f});
+            tip->setColor({170, 175, 182});
+            tip->setPosition({22.f, 18.f});
+            m_contentNode->addChild(tip);
+        }
+        this->addPager(menu, 2);
     }
     else if (m_currentTab == Tab::Editor) {
         if (m_tabPage == 0) {
@@ -789,6 +836,26 @@ void ModMenuPopup::onReplayLoad(CCObject*)           { ReplayBot::loadCurrentLev
 void ModMenuPopup::onReplayClear(CCObject*)          { ReplayBot::clear(); this->buildTabContent(); }
 void ModMenuPopup::onOpenMacroManager(CCObject*)     { if (auto p = MacroListPopup::create()) p->show(); }
 void ModMenuPopup::onOpenReplayEditor(CCObject*)     { if (auto p = ReplayEditorPopup::create()) p->show(); }
+void ModMenuPopup::onToggleClickbotFlag(CCObject* sender) {
+    int tag = sender->getTag();
+    if (tag == 0) ModState::setBool("clickbot", !ModState::clickbot());
+    else if (tag == 1) ModState::setBool("clickbot-release", !ModState::clickbotRelease());
+    else if (tag == 2) ModState::setBool("clickbot-replay-only", !ModState::clickbotReplayOnly());
+    this->buildTabContent();
+}
+void ModMenuPopup::onChangeClickbotVolume(CCObject* sender) {
+    ModState::setClickbotVolume(ModState::getClickbotVolume() + static_cast<float>(sender->getTag()) / 100.f);
+    this->buildTabContent();
+}
+void ModMenuPopup::onChangeClickbotPitch(CCObject* sender) {
+    ModState::setClickbotPitchVar(ModState::getClickbotPitchVar() + static_cast<float>(sender->getTag()) / 100.f);
+    this->buildTabContent();
+}
+void ModMenuPopup::onReloadClickbotPacks(CCObject*) {
+    Clickbot::reloadPacks();
+    Notification::create(Clickbot::getPackSummary(), NotificationIcon::Success)->show();
+    this->buildTabContent();
+}
 
 // Editor
 void ModMenuPopup::onToggleEditorFlag(CCObject* sender) {
@@ -953,6 +1020,8 @@ void ModMenuPopup::onRunFeatureSearch(CCObject*) {
         this->switchTab(Tab::Player, 1);
     } else if (q.find("practice") != std::string::npos || q.find("retry") != std::string::npos || q.find("coin") != std::string::npos || q.find("startpos") != std::string::npos || q.find("reverse") != std::string::npos) {
         this->switchTab(Tab::Player, 2);
+    } else if (q.find("click") != std::string::npos) {
+        this->switchTab(Tab::Replay, 1);
     } else if (q.find("replay") != std::string::npos || q.find("macro") != std::string::npos) {
         this->switchTab(Tab::Replay, 0);
     } else if (q.find("verify") != std::string::npos || q.find("copy") != std::string::npos || q.find("editor") != std::string::npos || q.find("grid") != std::string::npos || q.find("slider") != std::string::npos) {
