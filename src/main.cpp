@@ -17,7 +17,6 @@
 #include <Geode/modify/CCCircleWave.hpp>
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
-#include <Geode/modify/CCKeyboardDispatcher.hpp>
 
 #include "ModMenuPopup.hpp"
 #include "MegaHackPCMenu.hpp"
@@ -70,6 +69,34 @@ namespace {
         if (k == "RightShift") return enumKeyCodes::KEY_RightShift;
         if (k == "Insert") return enumKeyCodes::KEY_Insert;
         return enumKeyCodes::KEY_Tab;
+    }
+
+    class SuperhackKeyDelegate : public cocos2d::CCKeyboardDelegate {
+    public:
+        void keyDown(enumKeyCodes key, double) override {
+            if (key == getConfiguredKeybind()) {
+                toggleSuperhackMenu();
+                return;
+            }
+            if (key == enumKeyCodes::KEY_Escape) {
+                if (auto scene = CCDirector::sharedDirector()->getRunningScene()) {
+                    if (auto pcMenu = scene->getChildByID("superhack-pc-menu")) {
+                        pcMenu->removeFromParent();
+                        return;
+                    }
+                }
+            }
+        }
+    };
+
+    void registerKeyDelegate() {
+        static bool s_registered = false;
+        static SuperhackKeyDelegate s_delegate;
+        if (s_registered) return;
+        if (auto* disp = cocos2d::CCKeyboardDispatcher::get()) {
+            disp->forceAddDelegate(&s_delegate);
+            s_registered = true;
+        }
     }
 
     class MenuLauncher : public CCObject {
@@ -331,29 +358,10 @@ void refreshCornerButtons() {
     }
 }
 
-class $modify(CMMKeyboard, CCKeyboardDispatcher) {
-    bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double timestamp) {
-        if (isKeyDown && !isKeyRepeat) {
-            if (key == getConfiguredKeybind()) {
-                toggleSuperhackMenu();
-                return true;
-            }
-            if (key == enumKeyCodes::KEY_Escape) {
-                if (auto scene = CCDirector::sharedDirector()->getRunningScene()) {
-                    if (auto pcMenu = scene->getChildByID("superhack-pc-menu")) {
-                        pcMenu->removeFromParent();
-                        return true;
-                    }
-                }
-            }
-        }
-        return CCKeyboardDispatcher::dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, timestamp);
-    }
-};
-
 class $modify(CMMMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init()) return false;
+        registerKeyDelegate();
         addOrUpdateMenuButton(this, "btn-main", "show-in-main-menu", "right-side-menu");
         applyTransparentBG(this);
         return true;
@@ -487,6 +495,7 @@ class $modify(CMMPlayLayer, PlayLayer) {
         }
 
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
+        registerKeyDelegate();
 
         if (ModState::autoPractice() && !m_isPracticeMode) {
             this->togglePracticeMode(true);
