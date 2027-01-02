@@ -1,4 +1,5 @@
 #include "ModMenuPopup.hpp"
+#include "MegaHackPCMenu.hpp"
 #include "ModState.hpp"
 #include "ReplayBot.hpp"
 #include "MacroListPopup.hpp"
@@ -30,6 +31,19 @@ bool ModMenuPopup::init() {
     if (m_bgSprite) m_bgSprite->setVisible(false);
     if (m_closeBtn) m_closeBtn->setVisible(false);
     this->setOpacity(110);
+
+#ifdef GEODE_IS_DESKTOP
+    // Scale up slightly on desktop so the mobile-style tabbed menu is easy to read
+    auto winSize = CCDirector::sharedDirector()->getWinSize();
+    float fitScale = std::min({
+        1.16f,
+        (winSize.width * 0.94f) / 460.f,
+        (winSize.height * 0.92f) / 278.f
+    });
+    if (fitScale > 1.0f) {
+        m_mainLayer->setScale(fitScale);
+    }
+#endif
 
     m_borderNode = CCNode::create();
     m_mainLayer->addChild(m_borderNode, 5);
@@ -109,7 +123,7 @@ void ModMenuPopup::rebuildFrame() {
     title->setPosition({12.f, m_size.height - headerH / 2.f});
     m_borderNode->addChild(title);
 
-    auto ver = CCLabelBMFont::create("v1.6", "chatFont.fnt");
+    auto ver = CCLabelBMFont::create("v1.6.1", "chatFont.fnt");
     ver->setScale(0.62f);
     ver->setAnchorPoint({0.f, 0.5f});
     ver->setColor(accent);
@@ -266,6 +280,7 @@ void ModMenuPopup::addSharpButton(CCMenu* menu, float x, float y, float w, float
 void ModMenuPopup::switchTab(Tab tab, int page) {
     m_currentTab = tab;
     m_tabPage = std::clamp(page, 0, this->getPageCountForCurrentTab() - 1);
+    m_uiDropdownOpen = false;
     this->rebuildTabs();
     this->buildTabContent();
 }
@@ -620,32 +635,86 @@ void ModMenuPopup::buildTabContent() {
             this->addSharpButton(menu, 286.f, 18.f, 118.f, 20.f, "RESET ALL", false, menu_selector(ModMenuPopup::onResetDefaults));
         } else {
             auto sLbl = CCLabelBMFont::create("FEATURE SEARCH:", "bigFont.fnt");
-            sLbl->setScale(0.28f); sLbl->setAnchorPoint({0.f, 0.5f}); sLbl->setColor(ModState::getAccentColor()); sLbl->setPosition({24.f, 194.f});
+            sLbl->setScale(0.28f); sLbl->setAnchorPoint({0.f, 0.5f}); sLbl->setColor(ModState::getAccentColor()); sLbl->setPosition({24.f, 196.f});
             m_contentNode->addChild(sLbl);
 
             m_searchInput = TextInput::create(220.f, "e.g. wave, fps, noclip");
             m_searchInput->setScale(0.76f);
-            m_searchInput->setPosition({238.f, 194.f});
+            m_searchInput->setPosition({238.f, 196.f});
             m_contentNode->addChild(m_searchInput, 6);
-            this->addSharpButton(menu, 396.f, 194.f, 70.f, 22.f, "FIND", true, menu_selector(ModMenuPopup::onRunFeatureSearch));
+            this->addSharpButton(menu, 396.f, 196.f, 70.f, 22.f, "FIND", true, menu_selector(ModMenuPopup::onRunFeatureSearch));
 
             auto kLbl = CCLabelBMFont::create(fmt::format("KEYBIND: {}", ModState::getMenuKeybind()).c_str(), "bigFont.fnt");
-            kLbl->setScale(0.28f); kLbl->setAnchorPoint({0.f, 0.5f}); kLbl->setColor({220, 225, 232}); kLbl->setPosition({24.f, 152.f});
+            kLbl->setScale(0.28f); kLbl->setAnchorPoint({0.f, 0.5f}); kLbl->setColor({220, 225, 232}); kLbl->setPosition({24.f, 164.f});
             m_contentNode->addChild(kLbl);
-            this->addSharpButton(menu, 256.f, 152.f, 116.f, 22.f, "CYCLE KEYBIND", false, menu_selector(ModMenuPopup::onCycleKeybind));
+            this->addSharpButton(menu, 256.f, 164.f, 116.f, 22.f, "CYCLE KEYBIND", false, menu_selector(ModMenuPopup::onCycleKeybind));
 
-            this->addSharpButton(menu, 128.f, 108.f, 178.f, 26.f, "EXPORT SETTINGS", false, menu_selector(ModMenuPopup::onExportSettings));
-            this->addSharpButton(menu, 332.f, 108.f, 178.f, 26.f, "IMPORT SETTINGS", false, menu_selector(ModMenuPopup::onImportSettings));
+            // UI Style dropdown row
+            auto uiLbl = CCLabelBMFont::create("UI STYLE:", "bigFont.fnt");
+            uiLbl->setScale(0.28f); uiLbl->setAnchorPoint({0.f, 0.5f}); uiLbl->setColor({220, 225, 232}); uiLbl->setPosition({24.f, 132.f});
+            m_contentNode->addChild(uiLbl);
+
+            auto curMode = ModState::getUIMode();
+            std::string dropLabel = fmt::format("{}  {}", ModState::getUIModeName(curMode), m_uiDropdownOpen ? "^" : "v");
+            this->addSharpButton(menu, 200.f, 132.f, 136.f, 22.f, dropLabel.c_str(), m_uiDropdownOpen, menu_selector(ModMenuPopup::onToggleUIDropdown));
+
+            this->addSharpButton(menu, 128.f, 96.f, 178.f, 24.f, "EXPORT SETTINGS", false, menu_selector(ModMenuPopup::onExportSettings));
+            this->addSharpButton(menu, 332.f, 96.f, 178.f, 24.f, "IMPORT SETTINGS", false, menu_selector(ModMenuPopup::onImportSettings));
 
             auto rLbl = CCLabelBMFont::create("RESET INDIVIDUAL TAB:", "bigFont.fnt");
-            rLbl->setScale(0.25f); rLbl->setColor({185, 190, 198}); rLbl->setPosition({m_size.width / 2.f, 74.f});
+            rLbl->setScale(0.25f); rLbl->setColor({185, 190, 198}); rLbl->setPosition({m_size.width / 2.f, 66.f});
             m_contentNode->addChild(rLbl);
 
-            this->addSharpButton(menu,  68.f, 48.f, 74.f, 20.f, "PLAYER", false, menu_selector(ModMenuPopup::onResetCurrentTab), 0);
-            this->addSharpButton(menu, 148.f, 48.f, 74.f, 20.f, "EDITOR", false, menu_selector(ModMenuPopup::onResetCurrentTab), 2);
-            this->addSharpButton(menu, 228.f, 48.f, 74.f, 20.f, "VISUAL", false, menu_selector(ModMenuPopup::onResetCurrentTab), 3);
-            this->addSharpButton(menu, 308.f, 48.f, 74.f, 20.f, "LABELS", false, menu_selector(ModMenuPopup::onResetCurrentTab), 4);
-            this->addSharpButton(menu, 388.f, 48.f, 74.f, 20.f, "ICONS",  false, menu_selector(ModMenuPopup::onResetCurrentTab), 5);
+            this->addSharpButton(menu,  68.f, 44.f, 74.f, 20.f, "PLAYER", false, menu_selector(ModMenuPopup::onResetCurrentTab), 0);
+            this->addSharpButton(menu, 148.f, 44.f, 74.f, 20.f, "EDITOR", false, menu_selector(ModMenuPopup::onResetCurrentTab), 2);
+            this->addSharpButton(menu, 228.f, 44.f, 74.f, 20.f, "VISUAL", false, menu_selector(ModMenuPopup::onResetCurrentTab), 3);
+            this->addSharpButton(menu, 308.f, 44.f, 74.f, 20.f, "LABELS", false, menu_selector(ModMenuPopup::onResetCurrentTab), 4);
+            this->addSharpButton(menu, 388.f, 44.f, 74.f, 20.f, "ICONS",  false, menu_selector(ModMenuPopup::onResetCurrentTab), 5);
+
+            if (m_uiDropdownOpen) {
+                auto dropMenu = CCMenu::create();
+                dropMenu->setPosition({0.f, 0.f});
+                m_contentNode->addChild(dropMenu, 50);
+
+                constexpr float optW = 136.f;
+                constexpr float optH = 20.f;
+                constexpr float dropX = 200.f;
+                constexpr float topOptY = 109.f;
+                auto accent = ModState::getAccentColor();
+
+                auto panelBg = CCLayerColor::create({20, 22, 26, 248}, optW, optH * 3.f + 4.f);
+                panelBg->setPosition({dropX - optW / 2.f, topOptY - optH * 2.5f - 2.f});
+                m_contentNode->addChild(panelBg, 49);
+                this->addHairlineBorder(panelBg, 0.f, 0.f, optW, optH * 3.f + 4.f, accent, 220);
+
+                constexpr std::array<ModState::UIMode, 3> modes = {
+                    ModState::UIMode::Default,
+                    ModState::UIMode::PC,
+                    ModState::UIMode::Mobile
+                };
+
+                for (size_t i = 0; i < modes.size(); ++i) {
+                    bool selected = (curMode == modes[i]);
+                    float oy = topOptY - static_cast<float>(i) * optH;
+                    auto row = CCLayerColor::create(
+                        selected ? ccColor4B{accent.r, accent.g, accent.b, 85} : ccColor4B{0, 0, 0, 0},
+                        optW - 2.f, optH - 1.f
+                    );
+                    row->ignoreAnchorPointForPosition(false);
+                    row->setAnchorPoint({0.5f, 0.5f});
+
+                    auto lbl = CCLabelBMFont::create(ModState::getUIModeName(modes[i]), "bigFont.fnt");
+                    lbl->setScale(0.24f);
+                    lbl->setColor(selected ? ccColor3B{250, 252, 255} : ccColor3B{195, 200, 208});
+                    lbl->setPosition({(optW - 2.f) / 2.f, (optH - 1.f) / 2.f});
+                    row->addChild(lbl);
+
+                    auto optBtn = CCMenuItemSpriteExtra::create(row, this, menu_selector(ModMenuPopup::onSelectUIMode));
+                    optBtn->setTag(static_cast<int>(modes[i]));
+                    optBtn->setPosition({dropX, oy});
+                    dropMenu->addChild(optBtn);
+                }
+            }
         }
         this->addPager(menu, 2);
     }
@@ -656,6 +725,7 @@ void ModMenuPopup::onTabSelect(CCObject* sender) {
 }
 
 void ModMenuPopup::onChangePage(CCObject* sender) {
+    m_uiDropdownOpen = false;
     m_tabPage = std::clamp(m_tabPage + sender->getTag(), 0, this->getPageCountForCurrentTab() - 1);
     this->buildTabContent();
 }
@@ -905,6 +975,27 @@ void ModMenuPopup::onCycleKeybind(CCObject*) {
     }
     ModState::setMenuKeybind(binds[idx]);
     this->buildTabContent();
+}
+void ModMenuPopup::onToggleUIDropdown(CCObject*) {
+    m_uiDropdownOpen = !m_uiDropdownOpen;
+    this->buildTabContent();
+}
+void ModMenuPopup::onSelectUIMode(CCObject* sender) {
+    auto newMode = static_cast<ModState::UIMode>(sender->getTag());
+    ModState::setUIMode(newMode);
+    m_uiDropdownOpen = false;
+
+    if (ModState::shouldUsePCUI()) {
+        this->onClose(nullptr);
+        if (auto pcMenu = MegaHackPCMenu::create()) {
+            pcMenu->setID("superhack-pc-menu");
+            pcMenu->show();
+        }
+        return;
+    }
+
+    this->buildTabContent();
+    Notification::create(fmt::format("UI Style: {}", ModState::getUIModeName(newMode)), NotificationIcon::Success)->show();
 }
 void ModMenuPopup::onExportSettings(CCObject*) {
     bool ok = ModState::exportSettings();
