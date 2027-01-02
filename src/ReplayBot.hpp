@@ -56,6 +56,7 @@ namespace ReplayBot {
 
     void onEnterLevel();
     void onResetLevel(bool isPracticeMode);
+    void onLevelComplete();
     void onCreateCheckpoint(CheckpointObject* cp);
     void onRemoveCheckpoint(bool first);
     void onLoadCheckpoint(CheckpointObject* cp);
@@ -72,8 +73,10 @@ namespace ReplayBot {
 
     // Named .shreplay macro management
     std::string sanitizeName(std::string const& raw);
+    std::string getDefaultMacroName();
     bool saveNamed(std::string const& rawName);
     bool loadNamed(std::string const& rawName);
+    bool renameNamed(std::string const& oldRawName, std::string const& newRawName);
     bool deleteNamed(std::string const& rawName);
     std::vector<MacroInfo> listMacros();
 
