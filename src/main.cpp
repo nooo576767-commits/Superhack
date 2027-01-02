@@ -424,10 +424,12 @@ class $modify(CMMLevelInfoLayer, LevelInfoLayer) {
         return true;
     }
 
+#ifndef GEODE_IS_WINDOWS
     void onClone(CCObject* sender) {
         if (ModState::copyHack()) { this->confirmClone(sender); return; }
         LevelInfoLayer::onClone(sender);
     }
+#endif
 };
 
 class $modify(CMMLevelSelectLayer, LevelSelectLayer) {
