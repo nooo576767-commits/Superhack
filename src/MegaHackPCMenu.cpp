@@ -67,7 +67,7 @@ CCNode* MegaHackPCMenu::createCard(float x, float y, float w, float h, char cons
     card->addChild(header, 1);
 
     auto titleLbl = CCLabelBMFont::create(title, "bigFont.fnt");
-    titleLbl->setScale(0.24f);
+    titleLbl->setScale(std::min(0.24f, (w - 8.f) / 400.f));
     titleLbl->setColor({15, 17, 20});
     titleLbl->setPosition({w / 2.f, h - headerH / 2.f});
     card->addChild(titleLbl, 2);
@@ -93,7 +93,8 @@ void MegaHackPCMenu::addToggleRow(CCNode* card, CCMenu* menu, float cardW, float
     rowBg->setAnchorPoint({0.5f, 0.5f});
 
     auto lbl = CCLabelBMFont::create(label, "bigFont.fnt");
-    lbl->setScale(0.20f);
+    float maxLabelScale = std::clamp(cardW / 540.f, 0.16f, 0.21f);
+    lbl->setScale(maxLabelScale);
     lbl->setAnchorPoint({0.f, 0.5f});
     if (on) {
         lbl->setColor(accent);
@@ -133,7 +134,7 @@ void MegaHackPCMenu::addMiniButton(CCMenu* menu, float x, float y, float w, floa
     this->addHairlineBorder(bg, 0.f, 0.f, w, h, active ? accent : ccColor3B{120, 126, 134}, 200);
 
     auto lbl = CCLabelBMFont::create(label, "bigFont.fnt");
-    lbl->setScale(0.20f);
+    lbl->setScale(std::min(0.20f, (w - 4.f) / 360.f));
     lbl->setColor(active ? ccColor3B{250, 252, 255} : ccColor3B{210, 215, 222});
     lbl->setPosition({w / 2.f, h / 2.f});
     bg->addChild(lbl);
@@ -160,8 +161,11 @@ void MegaHackPCMenu::rebuildUI() {
     topLine->setPosition({0.f, winSize.height - topBarH});
     m_overlayRoot->addChild(topLine);
 
-    auto brand = CCLabelBMFont::create(fmt::format("SUPERHACK v1.6.1  •  Key: {}", ModState::getMenuKeybind()).c_str(), "bigFont.fnt");
-    brand->setScale(0.26f);
+    auto brand = CCLabelBMFont::create(
+        fmt::format("SUPERHACK v1.6.1  •  {}  •  Key: {}", ModState::getUIModeName(ModState::getUIMode()), ModState::getMenuKeybind()).c_str(),
+        "bigFont.fnt"
+    );
+    brand->setScale(std::min(0.25f, winSize.width / 2200.f));
     brand->setAnchorPoint({0.f, 0.5f});
     brand->setColor({235, 238, 244});
     brand->setPosition({10.f, winSize.height - topBarH / 2.f});
@@ -175,15 +179,16 @@ void MegaHackPCMenu::rebuildUI() {
     this->addMiniButton(topMenu, winSize.width - 74.f,  winSize.height - topBarH / 2.f, 52.f, 16.f, "RESET",  false, menu_selector(MegaHackPCMenu::onResetAll));
     this->addMiniButton(topMenu, winSize.width - 24.f,  winSize.height - topBarH / 2.f, 34.f, 16.f, "X",      false, menu_selector(MegaHackPCMenu::onCloseCustom));
 
-    // 5 floating MegaHack-style columns
-    constexpr float marginX = 8.f;
-    constexpr float gapX = 6.f;
+    // 5 floating MegaHack-style columns scaled to fit both PC and mobile screens
+    constexpr float marginX = 6.f;
+    constexpr float gapX = 5.f;
     constexpr int cols = 5;
     float cardW = (winSize.width - marginX * 2.f - gapX * (cols - 1)) / static_cast<float>(cols);
-    float cardH = winSize.height - topBarH - 16.f;
-    float cardY = 8.f;
-    float topRow = cardH - 28.f;
-    constexpr float step = 13.f;
+    float cardH = winSize.height - topBarH - 12.f;
+    float cardY = 6.f;
+    float topRow = cardH - 26.f;
+    float usableH = std::max(120.f, cardH - 64.f);
+    float step = std::min(13.f, usableH / 17.5f);
 
     // 1. PLAYER
     auto cPlayer = this->createCard(marginX + 0 * (cardW + gapX), cardY, cardW, cardH, "PLAYER");
@@ -313,14 +318,18 @@ void MegaHackPCMenu::onToggleKey(CCObject* sender) {
     int tag = sender->getTag();
     if (tag >= 0 && tag < static_cast<int>(m_toggleKeys.size())) {
         auto const& key = m_toggleKeys[tag];
-        ModState::setBool(key, !ModState::getBool(key));
+        bool def = (key == "auto-safe-mode" || key == "speedhack-audio" || key == "cheat-indicator");
+        ModState::setBool(key, !ModState::getBool(key, def));
         this->rebuildUI();
     }
 }
 
 void MegaHackPCMenu::onSwitchToTabUI(CCObject*) {
     this->onClose(nullptr);
-    if (auto p = ModMenuPopup::create()) p->show();
+    if (auto p = ModMenuPopup::create()) {
+        p->setID("superhack-tab-menu");
+        p->show();
+    }
 }
 
 void MegaHackPCMenu::onCloseCustom(CCObject*) {
