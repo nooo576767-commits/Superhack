@@ -295,6 +295,7 @@ void MegaHackPCMenu::rebuildUI() {
     this->addToggleRow(cIR, mIR, cardW, y, "No Shaders",       "no-shaders"); y -= step;
     this->addToggleRow(cIR, mIR, cardW, y, "Separate Dual",    "separate-dual-icons"); y -= step;
     this->addToggleRow(cIR, mIR, cardW, y, "Custom Trail Col", "custom-trail-colors"); y -= step;
+    this->addToggleRow(cIR, mIR, cardW, y, "Soggy",            "soggy-icon"); y -= step;
 
     auto mode = ReplayBot::getMode();
     auto rLbl = CCLabelBMFont::create(ReplayBot::getStatusText().c_str(), "chatFont.fnt");
