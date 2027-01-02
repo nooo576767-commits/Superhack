@@ -267,6 +267,7 @@ namespace ModState {
     inline bool cheatIndicator()      { return getBool("cheat-indicator", true); }
     inline bool separateDualIcons()   { return getBool("separate-dual-icons"); }
     inline bool customTrailColors()   { return getBool("custom-trail-colors"); }
+    inline bool soggyIcon()           { return getBool("soggy-icon"); }
 
     inline float getIconEffectSpeed() {
         return std::clamp(Mod::get()->getSavedValue<float>("icon-fx-speed", 1.0f), 0.2f, 5.0f);
@@ -436,7 +437,7 @@ namespace ModState {
             setBool("unlock-icons", false); setBool("unlock-colors", false); setBool("physics-display", false);
             setBool("dual-inspector", true); setBool("cheat-indicator", true); setBool("no-particles", false);
             setBool("no-shake", false); setBool("no-death-effect", false); setBool("no-shaders", false);
-            setBool("separate-dual-icons", false); setBool("custom-trail-colors", false);
+            setBool("separate-dual-icons", false); setBool("custom-trail-colors", false); setBool("soggy-icon", false);
             setIconEffectSpeed(1.0f); setDeathColorIndex(0);
         } else {
             resetUIToDefaults();
