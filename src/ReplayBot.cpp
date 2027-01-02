@@ -21,10 +21,11 @@ namespace ReplayBot {
     std::vector<std::pair<CheckpointObject*, uint64_t>> g_checkpoints;
     std::string g_lastStatus = "Ready";
 
-    static bool g_recordedActionThisTick = false;
-    static constexpr uint64_t kFrameFixInterval = 4;
-    static constexpr float kDriftXThreshold = 1.5f;
-    static constexpr float kDriftYThreshold = 2.5f;
+    // Record exact post-step state EVERY physics sub-tick for frame-perfect wave spam
+    static constexpr uint64_t kFrameFixInterval = 1;
+    static constexpr float kDriftPosThreshold = 0.05f;
+    static constexpr float kDriftRotThreshold = 0.1f;
+    static constexpr double kDriftVelThreshold = 0.001;
 
     static asp::fs::Path getReplaysDir() {
         auto dir = Mod::get()->getSaveDir() / "replays";
@@ -61,13 +62,16 @@ namespace ReplayBot {
         });
     }
 
-    static void applyFrameFixIfDrifted(GJBaseGameLayer* layer, FrameFix const& fix) {
+    static void applyFrameFixExact(GJBaseGameLayer* layer, FrameFix const& fix) {
         auto* p = fix.player1 ? layer->m_player1 : layer->m_player2;
         if (!p) return;
 
         float dx = std::abs(p->getPositionX() - fix.x);
         float dy = std::abs(p->getPositionY() - fix.y);
-        if (dx > kDriftXThreshold || dy > kDriftYThreshold) {
+        float dr = std::abs(p->getRotation() - fix.rotation);
+        double dv = std::abs(p->m_yVelocity - fix.yVel);
+
+        if (dx > kDriftPosThreshold || dy > kDriftPosThreshold || dr > kDriftRotThreshold || dv > kDriftVelThreshold) {
             p->setPosition({fix.x, fix.y});
             p->setRotation(fix.rotation);
             p->m_yVelocity = fix.yVel;
@@ -76,7 +80,6 @@ namespace ReplayBot {
 
     static void trimToTick(uint64_t cpTick) {
         g_currentTick = cpTick;
-        g_recordedActionThisTick = false;
         std::erase_if(g_actions, [cpTick](Action const& a) {
             return a.tick > cpTick;
         });
@@ -133,13 +136,11 @@ namespace ReplayBot {
         g_isInjecting = false;
         g_playIndex = 0;
         g_frameIndex = 0;
-        g_recordedActionThisTick = false;
         g_checkpoints.clear();
 
         if (mode == Mode::Record) {
             g_lastStatus = "Recording (restart level)";
         } else if (mode == Mode::Play) {
-            // Preserve exact press/release ordering for same-tick spam clicks
             std::stable_sort(g_actions.begin(), g_actions.end(), [](Action const& a, Action const& b) {
                 return a.tick < b.tick;
             });
@@ -168,12 +169,10 @@ namespace ReplayBot {
         g_currentTick = 0;
         g_playIndex = 0;
         g_frameIndex = 0;
-        g_recordedActionThisTick = false;
         g_isInjecting = false;
     }
 
     void onResetLevel(bool isPracticeMode) {
-        g_recordedActionThisTick = false;
         if (g_mode == Mode::Record) {
             if (isPracticeMode && isCheckpointSyncEnabled() && !g_checkpoints.empty()) {
                 trimToTick(g_checkpoints.back().second);
@@ -227,41 +226,47 @@ namespace ReplayBot {
     void onHandleButton(bool down, int button, bool isPlayer1) {
         if (g_isInjecting || g_mode != Mode::Record) return;
         g_actions.push_back({g_currentTick, down, button, isPlayer1});
-        g_recordedActionThisTick = true;
         g_lastStatus = fmt::format("REC ({} actions)", g_actions.size());
     }
 
-    void onProcessTick(GJBaseGameLayer* layer) {
+    // Called BEFORE GJBaseGameLayer::processCommands computes this tick's physics step
+    void onPreProcessTick(GJBaseGameLayer* layer) {
+        if (!layer || g_mode != Mode::Play) return;
+
+        g_isInjecting = true;
+        while (g_playIndex < g_actions.size() && g_actions[g_playIndex].tick <= g_currentTick) {
+            auto const& act = g_actions[g_playIndex];
+            layer->handleButton(act.down, act.button, act.player1);
+            ++g_playIndex;
+        }
+        g_isInjecting = false;
+    }
+
+    // Called AFTER GJBaseGameLayer::processCommands computes this tick's physics step
+    void onPostProcessTick(GJBaseGameLayer* layer) {
         if (!layer) return;
 
         if (g_mode == Mode::Record) {
-            if (g_recordedActionThisTick || (g_currentTick % kFrameFixInterval == 0)) {
+            if (g_currentTick % kFrameFixInterval == 0) {
                 recordPlayerFrame(layer->m_player1, true);
                 if (layer->m_player2 && layer->m_player2->isVisible()) {
                     recordPlayerFrame(layer->m_player2, false);
                 }
             }
-            g_recordedActionThisTick = false;
+            ++g_currentTick;
         } else if (g_mode == Mode::Play) {
-            // 1. Inject exact press/release actions FIRST in recorded order
-            g_isInjecting = true;
-            while (g_playIndex < g_actions.size() && g_actions[g_playIndex].tick <= g_currentTick) {
-                auto const& act = g_actions[g_playIndex];
-                layer->handleButton(act.down, act.button, act.player1);
-                ++g_playIndex;
-            }
-            g_isInjecting = false;
-
-            // 2. Drift-correct position/velocity ONLY when desynced (never wipes spam jumps)
             while (g_frameIndex < g_frames.size() && g_frames[g_frameIndex].tick <= g_currentTick) {
-                applyFrameFixIfDrifted(layer, g_frames[g_frameIndex]);
+                applyFrameFixExact(layer, g_frames[g_frameIndex]);
                 ++g_frameIndex;
             }
-        }
-
-        if (g_mode == Mode::Record || g_mode == Mode::Play) {
             ++g_currentTick;
         }
+    }
+
+    // Backwards-compatible wrapper
+    void onProcessTick(GJBaseGameLayer* layer) {
+        onPreProcessTick(layer);
+        onPostProcessTick(layer);
     }
 
     void clear() {
@@ -271,7 +276,6 @@ namespace ReplayBot {
         g_currentTick = 0;
         g_playIndex = 0;
         g_frameIndex = 0;
-        g_recordedActionThisTick = false;
         g_lastStatus = "Cleared";
     }
 
@@ -282,7 +286,7 @@ namespace ReplayBot {
         }
 
         std::ostringstream out;
-        out << std::setprecision(9);
+        out << std::setprecision(17);
         out << "SHR2\n";
         out << "level=" << getCurrentLevelId() << '\n';
         out << "actions=" << g_actions.size() << '\n';
@@ -377,7 +381,6 @@ namespace ReplayBot {
         g_currentTick = 0;
         g_playIndex = 0;
         g_frameIndex = 0;
-        g_recordedActionThisTick = false;
         g_checkpoints.clear();
         g_lastStatus = fmt::format("Loaded {}.shreplay ({}a, {}f)", name, g_actions.size(), g_frames.size());
         return true;
