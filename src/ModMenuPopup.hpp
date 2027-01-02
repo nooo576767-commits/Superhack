@@ -64,7 +64,7 @@ protected:
     void onSetSpeedPreset(CCObject* sender);
     void onTogglePlayerFlag(CCObject* sender);
 
-    // Replay tab
+    // Replay tab (Page 1: ReplayBot, Page 2: Clickbot)
     void onSetReplayMode(CCObject* sender);
     void onToggleCheckpointSync(CCObject* sender);
     void onReplaySave(CCObject* sender);
@@ -72,6 +72,10 @@ protected:
     void onOpenMacroManager(CCObject* sender);
     void onOpenReplayEditor(CCObject* sender);
     void onReplayClear(CCObject* sender);
+    void onToggleClickbotFlag(CCObject* sender);
+    void onChangeClickbotVolume(CCObject* sender);
+    void onChangeClickbotPitch(CCObject* sender);
+    void onReloadClickbotPacks(CCObject* sender);
 
     // Editor tab
     void onToggleEditorFlag(CCObject* sender);
