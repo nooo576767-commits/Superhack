@@ -71,7 +71,7 @@ namespace {
         return enumKeyCodes::KEY_Tab;
     }
 
-    class SuperhackKeyDelegate : public cocos2d::CCKeyboardDelegate {
+    class SuperhackKeyDelegate : public cocos2d::CCObject, public cocos2d::CCKeyboardDelegate {
     public:
         void keyDown(enumKeyCodes key, double) override {
             if (key == getConfiguredKeybind()) {
@@ -91,10 +91,11 @@ namespace {
 
     void registerKeyDelegate() {
         static bool s_registered = false;
-        static SuperhackKeyDelegate s_delegate;
+        static SuperhackKeyDelegate* s_delegate = nullptr;
         if (s_registered) return;
         if (auto* disp = cocos2d::CCKeyboardDispatcher::get()) {
-            disp->forceAddDelegate(&s_delegate);
+            s_delegate = new SuperhackKeyDelegate();
+            disp->forceAddDelegate(s_delegate);
             s_registered = true;
         }
     }
