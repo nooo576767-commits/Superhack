@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fmt/format.h>
 #include <iomanip>
@@ -21,7 +22,9 @@ namespace ReplayBot {
     std::string g_lastStatus = "Ready";
 
     static bool g_recordedActionThisTick = false;
-    static constexpr uint64_t kFrameFixInterval = 2;
+    static constexpr uint64_t kFrameFixInterval = 4;
+    static constexpr float kDriftXThreshold = 1.5f;
+    static constexpr float kDriftYThreshold = 2.5f;
 
     static asp::fs::Path getReplaysDir() {
         auto dir = Mod::get()->getSaveDir() / "replays";
@@ -58,12 +61,17 @@ namespace ReplayBot {
         });
     }
 
-    static void applyFrameFix(GJBaseGameLayer* layer, FrameFix const& fix) {
+    static void applyFrameFixIfDrifted(GJBaseGameLayer* layer, FrameFix const& fix) {
         auto* p = fix.player1 ? layer->m_player1 : layer->m_player2;
         if (!p) return;
-        p->setPosition({fix.x, fix.y});
-        p->setRotation(fix.rotation);
-        p->m_yVelocity = fix.yVel;
+
+        float dx = std::abs(p->getPositionX() - fix.x);
+        float dy = std::abs(p->getPositionY() - fix.y);
+        if (dx > kDriftXThreshold || dy > kDriftYThreshold) {
+            p->setPosition({fix.x, fix.y});
+            p->setRotation(fix.rotation);
+            p->m_yVelocity = fix.yVel;
+        }
     }
 
     static void trimToTick(uint64_t cpTick) {
@@ -131,6 +139,13 @@ namespace ReplayBot {
         if (mode == Mode::Record) {
             g_lastStatus = "Recording (restart level)";
         } else if (mode == Mode::Play) {
+            // Preserve exact press/release ordering for same-tick spam clicks
+            std::stable_sort(g_actions.begin(), g_actions.end(), [](Action const& a, Action const& b) {
+                return a.tick < b.tick;
+            });
+            std::stable_sort(g_frames.begin(), g_frames.end(), [](FrameFix const& a, FrameFix const& b) {
+                return a.tick < b.tick;
+            });
             g_lastStatus = (g_actions.empty() && g_frames.empty())
                 ? "No actions recorded"
                 : "Playing (restart level)";
@@ -228,11 +243,7 @@ namespace ReplayBot {
             }
             g_recordedActionThisTick = false;
         } else if (g_mode == Mode::Play) {
-            while (g_frameIndex < g_frames.size() && g_frames[g_frameIndex].tick <= g_currentTick) {
-                applyFrameFix(layer, g_frames[g_frameIndex]);
-                ++g_frameIndex;
-            }
-
+            // 1. Inject exact press/release actions FIRST in recorded order
             g_isInjecting = true;
             while (g_playIndex < g_actions.size() && g_actions[g_playIndex].tick <= g_currentTick) {
                 auto const& act = g_actions[g_playIndex];
@@ -240,6 +251,12 @@ namespace ReplayBot {
                 ++g_playIndex;
             }
             g_isInjecting = false;
+
+            // 2. Drift-correct position/velocity ONLY when desynced (never wipes spam jumps)
+            while (g_frameIndex < g_frames.size() && g_frames[g_frameIndex].tick <= g_currentTick) {
+                applyFrameFixIfDrifted(layer, g_frames[g_frameIndex]);
+                ++g_frameIndex;
+            }
         }
 
         if (g_mode == Mode::Record || g_mode == Mode::Play) {
@@ -337,7 +354,6 @@ namespace ReplayBot {
                     loadedFrames.push_back({tick, x, y, rot, yVel, p1 != 0});
                 }
             } else {
-                // Legacy SHR1 action line support
                 std::istringstream ls(line);
                 uint64_t tick = 0;
                 int down = 0;
@@ -348,6 +364,13 @@ namespace ReplayBot {
                 }
             }
         }
+
+        std::stable_sort(loadedActions.begin(), loadedActions.end(), [](Action const& a, Action const& b) {
+            return a.tick < b.tick;
+        });
+        std::stable_sort(loadedFrames.begin(), loadedFrames.end(), [](FrameFix const& a, FrameFix const& b) {
+            return a.tick < b.tick;
+        });
 
         g_actions = std::move(loadedActions);
         g_frames = std::move(loadedFrames);
