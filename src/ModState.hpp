@@ -24,6 +24,12 @@ namespace ModState {
         BottomLeft = 3
     };
 
+    enum class UIMode {
+        Default = 0,
+        PC = 1,
+        Mobile = 2
+    };
+
     struct Accent {
         char const* name;
         ccColor3B color;
@@ -46,6 +52,36 @@ namespace ModState {
 
     inline void setBool(std::string_view key, bool value) {
         Mod::get()->setSavedValue<bool>(key, value);
+    }
+
+    // UI Style (Default / PC UI / Mobile UI)
+    inline UIMode getUIMode() {
+        int val = Mod::get()->getSavedValue<int>("ui-mode", 0);
+        if (val < 0 || val > 2) val = 0;
+        return static_cast<UIMode>(val);
+    }
+
+    inline void setUIMode(UIMode mode) {
+        Mod::get()->setSavedValue<int>("ui-mode", std::clamp(static_cast<int>(mode), 0, 2));
+    }
+
+    inline char const* getUIModeName(UIMode mode) {
+        switch (mode) {
+            case UIMode::PC:     return "PC UI";
+            case UIMode::Mobile: return "Mobile UI";
+            default:             return "Default";
+        }
+    }
+
+    inline bool shouldUsePCUI() {
+        auto mode = getUIMode();
+        if (mode == UIMode::PC) return true;
+        if (mode == UIMode::Mobile) return false;
+#ifdef GEODE_IS_DESKTOP
+        return true;
+#else
+        return false;
+#endif
     }
 
     // Speedhack (0.01x to 10.0x)
@@ -346,6 +382,7 @@ namespace ModState {
     }
 
     inline void resetUIToDefaults() {
+        setUIMode(UIMode::Default);
         setAccentIndex(0);
         setOpacityPercent(82);
         setButtonScale(1.0f);
@@ -409,10 +446,10 @@ namespace ModState {
     inline bool exportSettings() {
         auto path = Mod::get()->getSaveDir() / "superhack_settings.txt";
         auto text = fmt::format(
-            "accent={}\nopacity={}\nbtnScale={:.2f}\nfreeMove={}\ncorner={}\nspeed={:.2f}\nwaveThick={:.2f}\ntrailOp={}\nfxSpeed={:.2f}\ndeathCol={}\n",
-            getAccentIndex(), getOpacityPercent(), getButtonScale(), freeMoveButton() ? 1 : 0,
-            static_cast<int>(getButtonCorner()), getSpeedMultiplier(), getWaveThickness(),
-            getTrailOpacity(), getIconEffectSpeed(), getDeathColorIndex()
+            "uiMode={}\naccent={}\nopacity={}\nbtnScale={:.2f}\nfreeMove={}\ncorner={}\nspeed={:.2f}\nwaveThick={:.2f}\ntrailOp={}\nfxSpeed={:.2f}\ndeathCol={}\n",
+            static_cast<int>(getUIMode()), getAccentIndex(), getOpacityPercent(), getButtonScale(),
+            freeMoveButton() ? 1 : 0, static_cast<int>(getButtonCorner()), getSpeedMultiplier(),
+            getWaveThickness(), getTrailOpacity(), getIconEffectSpeed(), getDeathColorIndex()
         );
         return static_cast<bool>(utils::file::writeString(path, text));
     }
@@ -429,6 +466,7 @@ namespace ModState {
             auto end = s.find('\n', start);
             return s.substr(start, end == std::string::npos ? std::string::npos : end - start);
         };
+        if (auto v = readVal("uiMode"); !v.empty()) setUIMode(static_cast<UIMode>(std::atoi(v.c_str())));
         if (auto v = readVal("accent"); !v.empty()) setAccentIndex(std::atoi(v.c_str()));
         if (auto v = readVal("opacity"); !v.empty()) setOpacityPercent(std::atoi(v.c_str()));
         if (auto v = readVal("btnScale"); !v.empty()) setButtonScale(static_cast<float>(std::atof(v.c_str())));
