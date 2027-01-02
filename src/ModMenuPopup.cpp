@@ -554,24 +554,25 @@ void ModMenuPopup::buildTabContent() {
         } else {
             this->addSharpToggle(menu, leftX,  194.f, "Separate Dual Icons", ModState::separateDualIcons(), menu_selector(ModMenuPopup::onToggleIconFlag), false, 9);
             this->addSharpToggle(menu, rightX, 194.f, "Custom Trail Colors", ModState::customTrailColors(), menu_selector(ModMenuPopup::onToggleIconFlag), false, 10);
+            this->addSharpToggle(menu, leftX,  166.f, "Soggy",               ModState::soggyIcon(),         menu_selector(ModMenuPopup::onToggleIconFlag), false, 11);
 
             auto fxLbl = CCLabelBMFont::create(fmt::format("ICON FX SPEED: {:.1f}x", ModState::getIconEffectSpeed()).c_str(), "bigFont.fnt");
             fxLbl->setScale(0.28f);
             fxLbl->setAnchorPoint({0.f, 0.5f});
             fxLbl->setColor(ModState::getAccentColor());
-            fxLbl->setPosition({24.f, 150.f});
+            fxLbl->setPosition({24.f, 128.f});
             m_contentNode->addChild(fxLbl);
-            this->addSharpButton(menu, 232.f, 150.f, 32.f, 20.f, "-", false, menu_selector(ModMenuPopup::onChangeIconFXSpeed), -2);
-            this->addSharpButton(menu, 272.f, 150.f, 32.f, 20.f, "+", false, menu_selector(ModMenuPopup::onChangeIconFXSpeed),  2);
+            this->addSharpButton(menu, 232.f, 128.f, 32.f, 20.f, "-", false, menu_selector(ModMenuPopup::onChangeIconFXSpeed), -2);
+            this->addSharpButton(menu, 272.f, 128.f, 32.f, 20.f, "+", false, menu_selector(ModMenuPopup::onChangeIconFXSpeed),  2);
 
             auto dIdx = ModState::getDeathColorIndex();
             auto dLbl = CCLabelBMFont::create(fmt::format("DEATH FX COLOR: {}", ModState::ACCENTS[dIdx].name).c_str(), "bigFont.fnt");
             dLbl->setScale(0.28f);
             dLbl->setAnchorPoint({0.f, 0.5f});
             dLbl->setColor(ModState::getDeathEffectColor());
-            dLbl->setPosition({24.f, 114.f});
+            dLbl->setPosition({24.f, 94.f});
             m_contentNode->addChild(dLbl);
-            this->addSharpButton(menu, 286.f, 114.f, 92.f, 22.f, "NEXT COLOR", false, menu_selector(ModMenuPopup::onCycleDeathColor));
+            this->addSharpButton(menu, 286.f, 94.f, 92.f, 22.f, "NEXT COLOR", false, menu_selector(ModMenuPopup::onCycleDeathColor));
         }
         this->addPager(menu, 2);
     }
@@ -878,10 +879,10 @@ void ModMenuPopup::onToggleLabelFlag(CCObject* sender) {
 
 // Icons
 void ModMenuPopup::onToggleIconFlag(CCObject* sender) {
-    constexpr std::array<char const*, 11> keys = {
+    constexpr std::array<char const*, 12> keys = {
         "unlock-icons", "unlock-colors", "physics-display", "dual-inspector",
         "cheat-indicator", "no-particles", "no-shake", "no-death-effect", "no-shaders",
-        "separate-dual-icons", "custom-trail-colors"
+        "separate-dual-icons", "custom-trail-colors", "soggy-icon"
     };
     int tag = sender->getTag();
     if (tag >= 0 && tag < static_cast<int>(keys.size())) {
@@ -960,8 +961,8 @@ void ModMenuPopup::onRunFeatureSearch(CCObject*) {
         this->switchTab(Tab::Visual, (q.find("orb") != std::string::npos || q.find("trail") != std::string::npos) ? 2 : 0);
     } else if (q.find("fps") != std::string::npos || q.find("cps") != std::string::npos || q.find("tps") != std::string::npos || q.find("timer") != std::string::npos || q.find("level") != std::string::npos || q.find("mode") != std::string::npos || q.find("attempt") != std::string::npos) {
         this->switchTab(Tab::Labels, (q.find("level") != std::string::npos || q.find("mode") != std::string::npos || q.find("time") != std::string::npos) ? 1 : 0);
-    } else if (q.find("icon") != std::string::npos || q.find("dual") != std::string::npos || q.find("shader") != std::string::npos || q.find("particle") != std::string::npos) {
-        this->switchTab(Tab::Icons, (q.find("dual") != std::string::npos) ? 1 : 0);
+    } else if (q.find("icon") != std::string::npos || q.find("dual") != std::string::npos || q.find("shader") != std::string::npos || q.find("particle") != std::string::npos || q.find("soggy") != std::string::npos) {
+        this->switchTab(Tab::Icons, (q.find("dual") != std::string::npos || q.find("soggy") != std::string::npos) ? 1 : 0);
     } else {
         Notification::create("No matching feature found", NotificationIcon::Info)->show();
     }
