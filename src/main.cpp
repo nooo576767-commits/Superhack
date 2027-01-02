@@ -626,6 +626,11 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
     }
 
     void handleButton(bool down, int button, bool isPlayer1) {
+        // Ignore accidental user inputs while ReplayBot is playing back a macro
+        if (ReplayBot::getMode() == ReplayBot::Mode::Play && !ReplayBot::g_isInjecting) {
+            return;
+        }
+
         ReplayBot::onHandleButton(down, button, isPlayer1);
 
         if (down) g_clickTimes.push_back(g_sessionTime);
@@ -643,10 +648,11 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
-        // Call ReplayBot on EVERY sub-tick so tight clicks & spam never drop or delay
-        ReplayBot::onProcessTick(this);
+        // Symmetric per-sub-tick syncing for frame-perfect wave spam
+        ReplayBot::onPreProcessTick(this);
         if (!isHalfTick) ++g_tpsCounter;
         GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
+        ReplayBot::onPostProcessTick(this);
     }
 
     void shakeCamera(float duration, float strength, float interval) {
