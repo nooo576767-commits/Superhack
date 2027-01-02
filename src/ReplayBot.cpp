@@ -50,6 +50,19 @@ namespace ReplayBot {
         return 0;
     }
 
+    std::string getDefaultMacroName() {
+        if (auto pl = PlayLayer::get()) {
+            if (pl->m_level) {
+                std::string levelName = sanitizeName(pl->m_level->m_levelName);
+                if (!levelName.empty()) {
+                    return fmt::format("Level_{}", levelName);
+                }
+                return fmt::format("Level_{}", pl->m_level->m_levelID.value());
+            }
+        }
+        return "Level_Replay";
+    }
+
     static void recordPlayerFrame(PlayerObject* p, bool isPlayer1) {
         if (!p) return;
         g_frames.push_back({
@@ -123,7 +136,8 @@ namespace ReplayBot {
                 out.push_back('_');
             }
         }
-        if (out.size() > 32) out.resize(32);
+        // Strip trailing .shreplay if someone typed it manually
+        if (out.size() > 64) out.resize(64);
         return out;
     }
 
@@ -188,6 +202,19 @@ namespace ReplayBot {
             g_playIndex = 0;
             g_frameIndex = 0;
             g_lastStatus = fmt::format("PLAY ({} actions)", g_actions.size());
+        }
+    }
+
+    void onLevelComplete() {
+        if (g_mode == Mode::Off) return;
+        auto prev = g_mode;
+        g_mode = Mode::Off;
+        g_isInjecting = false;
+        g_checkpoints.clear();
+        if (prev == Mode::Record) {
+            g_lastStatus = fmt::format("Beat level! Bot OFF ({} act ready)", g_actions.size());
+        } else {
+            g_lastStatus = "Complete — bot OFF";
         }
     }
 
@@ -282,7 +309,7 @@ namespace ReplayBot {
     bool saveNamed(std::string const& rawName) {
         std::string name = sanitizeName(rawName);
         if (name.empty()) {
-            name = fmt::format("level_{}", getCurrentLevelId());
+            name = getDefaultMacroName();
         }
 
         std::ostringstream out;
@@ -317,7 +344,7 @@ namespace ReplayBot {
     bool loadNamed(std::string const& rawName) {
         std::string name = sanitizeName(rawName);
         if (name.empty()) {
-            name = fmt::format("level_{}", getCurrentLevelId());
+            name = getDefaultMacroName();
         }
 
         auto res = utils::file::readString(getMacroPath(name));
@@ -386,6 +413,43 @@ namespace ReplayBot {
         return true;
     }
 
+    bool renameNamed(std::string const& oldRawName, std::string const& newRawName) {
+        std::string oldName = sanitizeName(oldRawName);
+        std::string newName = sanitizeName(newRawName);
+        if (oldName.empty() || newName.empty()) {
+            g_lastStatus = "Enter a new replay name first";
+            return false;
+        }
+        if (oldName == newName) {
+            g_lastStatus = "Name unchanged";
+            return false;
+        }
+
+        auto res = utils::file::readString(getMacroPath(oldName));
+        if (!res || res.unwrap().empty()) {
+            g_lastStatus = "Original replay not found";
+            return false;
+        }
+
+        auto writeRes = utils::file::writeString(getMacroPath(newName), res.unwrap());
+        if (!writeRes) {
+            g_lastStatus = "Rename failed";
+            return false;
+        }
+
+        (void)utils::file::writeString(getMacroPath(oldName), "");
+
+        auto names = readIndexNames();
+        std::erase(names, oldName);
+        if (std::find(names.begin(), names.end(), newName) == names.end()) {
+            names.push_back(newName);
+        }
+        writeIndexNames(names);
+
+        g_lastStatus = fmt::format("Renamed to {}.shreplay", newName);
+        return true;
+    }
+
     bool deleteNamed(std::string const& rawName) {
         std::string name = sanitizeName(rawName);
         auto names = readIndexNames();
@@ -436,7 +500,7 @@ namespace ReplayBot {
             g_lastStatus = "Open a level first";
             return false;
         }
-        return saveNamed(fmt::format("level_{}", getCurrentLevelId()));
+        return saveNamed(getDefaultMacroName());
     }
 
     bool loadCurrentLevel() {
@@ -444,7 +508,7 @@ namespace ReplayBot {
             g_lastStatus = "Open a level first";
             return false;
         }
-        return loadNamed(fmt::format("level_{}", getCurrentLevelId()));
+        return loadNamed(getDefaultMacroName());
     }
 
     std::string getStatusText() {
