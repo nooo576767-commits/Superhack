@@ -20,7 +20,7 @@ MacroListPopup* MacroListPopup::create() {
 }
 
 bool MacroListPopup::init() {
-    if (!Popup::init(400.f, 256.f)) return false;
+    if (!Popup::init(424.f, 264.f)) return false;
 
     if (m_bgSprite) m_bgSprite->setVisible(false);
     if (m_closeBtn) m_closeBtn->setVisible(false);
@@ -65,15 +65,22 @@ bool MacroListPopup::init() {
     xBtn->setPosition({m_size.width - 14.f, m_size.height - 14.f});
     closeMenu->addChild(xBtn);
 
-    m_nameInput = TextInput::create(260.f, "replay name (no spaces)...");
-    m_nameInput->setPosition({146.f, m_size.height - 50.f});
-    m_nameInput->setScale(0.85f);
+    m_nameInput = TextInput::create(286.f, "Level_(Levelname)");
+    m_nameInput->setPosition({154.f, m_size.height - 50.f});
+    m_nameInput->setScale(0.84f);
+    m_nameInput->setString(ReplayBot::getDefaultMacroName());
     m_mainLayer->addChild(m_nameInput, 4);
 
     auto saveMenu = CCMenu::create();
     saveMenu->setPosition({0.f, 0.f});
     m_mainLayer->addChild(saveMenu, 4);
-    this->addFlatBtn(saveMenu, 338.f, m_size.height - 50.f, 88.f, 24.f, "SAVE AS", accent, menu_selector(MacroListPopup::onSaveNamed));
+    this->addFlatBtn(saveMenu, 360.f, m_size.height - 50.f, 92.f, 24.f, "SAVE AS", accent, menu_selector(MacroListPopup::onSaveNamed));
+
+    auto tip = CCLabelBMFont::create("Tip: Type a name above, then tap SAVE AS or REN on any replay.", "chatFont.fnt");
+    tip->setScale(0.60f);
+    tip->setColor({170, 175, 184});
+    tip->setPosition({m_size.width / 2.f, m_size.height - 72.f});
+    m_mainLayer->addChild(tip, 4);
 
     m_contentNode = CCNode::create();
     m_contentNode->setContentSize(m_size);
@@ -106,7 +113,7 @@ void MacroListPopup::addFlatBtn(CCMenu* menu, float x, float y, float w, float h
     this->addBorder(bg, 0.f, 0.f, w, h, col, 200);
 
     auto lbl = CCLabelBMFont::create(label, "bigFont.fnt");
-    lbl->setScale(0.28f);
+    lbl->setScale(0.26f);
     lbl->setColor({240, 242, 245});
     lbl->setPosition({w / 2.f, h / 2.f});
     bg->addChild(lbl);
@@ -144,7 +151,7 @@ void MacroListPopup::refreshList() {
 
         for (int i = start; i < end; ++i) {
             int row = i - start;
-            float y = 168.f - static_cast<float>(row) * 28.f;
+            float y = 166.f - static_cast<float>(row) * 28.f;
             auto const& info = macros[i];
             m_pageNames.push_back(info.name);
 
@@ -152,18 +159,23 @@ void MacroListPopup::refreshList() {
             rowBg->setPosition({14.f, y - 12.f});
             m_contentNode->addChild(rowBg);
 
+            std::string displayName = info.name;
+            if (displayName.size() > 22) {
+                displayName = displayName.substr(0, 19) + "...";
+            }
             auto nameLbl = CCLabelBMFont::create(
-                fmt::format("{}.shreplay  (L:{} | {} act)", info.name, info.levelId, info.actionCount).c_str(),
+                fmt::format("{}.shreplay ({}a)", displayName, info.actionCount).c_str(),
                 "chatFont.fnt"
             );
-            nameLbl->setScale(0.66f);
+            nameLbl->setScale(0.64f);
             nameLbl->setAnchorPoint({0.f, 0.5f});
             nameLbl->setColor({230, 234, 240});
             nameLbl->setPosition({22.f, y});
             m_contentNode->addChild(nameLbl);
 
-            this->addFlatBtn(menu, 304.f, y, 52.f, 19.f, "LOAD", accent, menu_selector(MacroListPopup::onLoadRow), row);
-            this->addFlatBtn(menu, 360.f, y, 44.f, 19.f, "DEL", {235, 85, 85}, menu_selector(MacroListPopup::onDeleteRow), row);
+            this->addFlatBtn(menu, 286.f, y, 48.f, 19.f, "LOAD", accent, menu_selector(MacroListPopup::onLoadRow), row);
+            this->addFlatBtn(menu, 336.f, y, 44.f, 19.f, "REN",  {120, 195, 255}, menu_selector(MacroListPopup::onRenameRow), row);
+            this->addFlatBtn(menu, 384.f, y, 44.f, 19.f, "DEL",  {235, 85, 85}, menu_selector(MacroListPopup::onDeleteRow), row);
         }
     }
 
@@ -171,7 +183,7 @@ void MacroListPopup::refreshList() {
         ? fmt::format("Page {}/{} • {} saved", m_page + 1, totalPages, macros.size())
         : m_feedback;
     auto stLbl = CCLabelBMFont::create(status.c_str(), "chatFont.fnt");
-    stLbl->setScale(0.72f);
+    stLbl->setScale(0.70f);
     stLbl->setColor(accent);
     stLbl->setPosition({m_size.width / 2.f, 20.f});
     m_contentNode->addChild(stLbl);
@@ -197,6 +209,16 @@ void MacroListPopup::onLoadRow(CCObject* sender) {
     int idx = sender->getTag();
     if (idx >= 0 && idx < static_cast<int>(m_pageNames.size())) {
         ReplayBot::loadNamed(m_pageNames[idx]);
+        m_feedback = ReplayBot::getStatusText();
+        this->refreshList();
+    }
+}
+
+void MacroListPopup::onRenameRow(CCObject* sender) {
+    int idx = sender->getTag();
+    if (idx >= 0 && idx < static_cast<int>(m_pageNames.size())) {
+        std::string newName = m_nameInput ? m_nameInput->getString() : "";
+        ReplayBot::renameNamed(m_pageNames[idx], newName);
         m_feedback = ReplayBot::getStatusText();
         this->refreshList();
     }
