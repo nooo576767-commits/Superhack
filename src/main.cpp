@@ -841,6 +841,35 @@ class $modify(CMMScheduler, CCScheduler) {
                 if (ModState::noRobotFire() && p->m_robotBurstParticles) p->m_robotBurstParticles->setVisible(false);
                 if (ModState::noDashFire() && p->m_dashFireSprite) p->m_dashFireSprite->setVisible(false);
                 if (ModState::noGlow() && p->m_iconGlow) p->m_iconGlow->setVisible(false);
+
+                // Soggy icon replacement
+                if (p->m_iconSprite) {
+                    if (auto parent = p->m_iconSprite->getParent()) {
+                        auto soggyId = fmt::format("{}/soggy-sprite", Mod::get()->getID());
+                        auto soggy = static_cast<CCSprite*>(parent->getChildByID(soggyId));
+                        if (ModState::soggyIcon()) {
+                            if (!soggy) {
+                                soggy = CCSprite::create("soggy.png"_spr);
+                                if (soggy) {
+                                    soggy->setID(soggyId);
+                                    float sz = std::max(soggy->getContentSize().width, soggy->getContentSize().height);
+                                    if (sz > 0.f) soggy->setScale(30.f / sz);
+                                    parent->addChild(soggy, p->m_iconSprite->getZOrder() + 5);
+                                }
+                            }
+                            if (soggy) {
+                                soggy->setVisible(true);
+                                soggy->setPosition(p->m_iconSprite->getPosition());
+                                soggy->setRotation(p->m_iconSprite->getRotation());
+                            }
+                            p->m_iconSprite->setVisible(false);
+                        } else {
+                            if (soggy) soggy->setVisible(false);
+                            p->m_iconSprite->setVisible(true);
+                        }
+                    }
+                }
+
                 if (ModState::rgbIcons()) {
                     ccColor3B c1 = hsvToRgb(g_rgbHue + hueOffset, 0.92f, 1.0f);
                     ccColor3B c2 = hsvToRgb(g_rgbHue + hueOffset + 120.f, 0.92f, 1.0f);
