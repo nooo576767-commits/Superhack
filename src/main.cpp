@@ -50,13 +50,13 @@ namespace {
             }
         }
 
-#ifdef GEODE_IS_DESKTOP
-        if (auto pcMenu = MegaHackPCMenu::create()) {
-            pcMenu->setID("superhack-pc-menu");
-            pcMenu->show();
-            return;
+        if (ModState::shouldUsePCUI()) {
+            if (auto pcMenu = MegaHackPCMenu::create()) {
+                pcMenu->setID("superhack-pc-menu");
+                pcMenu->show();
+                return;
+            }
         }
-#endif
         if (auto popup = ModMenuPopup::create()) {
             popup->setID("superhack-tab-menu");
             popup->show();
