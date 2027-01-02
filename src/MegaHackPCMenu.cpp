@@ -162,7 +162,7 @@ void MegaHackPCMenu::rebuildUI() {
     m_overlayRoot->addChild(topLine);
 
     auto brand = CCLabelBMFont::create(
-        fmt::format("SUPERHACK v1.6.1  •  {}  •  Key: {}", ModState::getUIModeName(ModState::getUIMode()), ModState::getMenuKeybind()).c_str(),
+        fmt::format("SUPERHACK v1.6.2  •  {}  •  Key: {}", ModState::getUIModeName(ModState::getUIMode()), ModState::getMenuKeybind()).c_str(),
         "bigFont.fnt"
     );
     brand->setScale(std::min(0.25f, winSize.width / 2200.f));
@@ -296,6 +296,8 @@ void MegaHackPCMenu::rebuildUI() {
     this->addToggleRow(cIR, mIR, cardW, y, "Separate Dual",    "separate-dual-icons"); y -= step;
     this->addToggleRow(cIR, mIR, cardW, y, "Custom Trail Col", "custom-trail-colors"); y -= step;
     this->addToggleRow(cIR, mIR, cardW, y, "Soggy",            "soggy-icon"); y -= step;
+    this->addToggleRow(cIR, mIR, cardW, y, "Clickbot",         "clickbot"); y -= step;
+    this->addToggleRow(cIR, mIR, cardW, y, "Click Release",    "clickbot-release", false, true); y -= step;
 
     auto mode = ReplayBot::getMode();
     auto rLbl = CCLabelBMFont::create(ReplayBot::getStatusText().c_str(), "chatFont.fnt");
@@ -319,7 +321,7 @@ void MegaHackPCMenu::onToggleKey(CCObject* sender) {
     int tag = sender->getTag();
     if (tag >= 0 && tag < static_cast<int>(m_toggleKeys.size())) {
         auto const& key = m_toggleKeys[tag];
-        bool def = (key == "auto-safe-mode" || key == "speedhack-audio" || key == "cheat-indicator");
+        bool def = (key == "auto-safe-mode" || key == "speedhack-audio" || key == "cheat-indicator" || key == "clickbot-release");
         ModState::setBool(key, !ModState::getBool(key, def));
         this->rebuildUI();
     }
