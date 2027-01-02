@@ -24,6 +24,7 @@ protected:
     void onCloseCustom(CCObject*);
     void onSaveNamed(CCObject*);
     void onLoadRow(CCObject* sender);
+    void onRenameRow(CCObject* sender);
     void onDeleteRow(CCObject* sender);
     void onPageDelta(CCObject* sender);
 
