@@ -60,6 +60,10 @@ namespace ReplayBot {
     void onRemoveCheckpoint(bool first);
     void onLoadCheckpoint(CheckpointObject* cp);
     void onHandleButton(bool down, int button, bool isPlayer1);
+
+    // Symmetric sub-tick hooks for exact spam/wave playback
+    void onPreProcessTick(GJBaseGameLayer* layer);
+    void onPostProcessTick(GJBaseGameLayer* layer);
     void onProcessTick(GJBaseGameLayer* layer);
 
     void clear();
