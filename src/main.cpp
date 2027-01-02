@@ -17,8 +17,10 @@
 #include <Geode/modify/CCCircleWave.hpp>
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
+#include <Geode/modify/CCKeyboardDispatcher.hpp>
 
 #include "ModMenuPopup.hpp"
+#include "MegaHackPCMenu.hpp"
 #include "ModState.hpp"
 #include "ReplayBot.hpp"
 #include "PhysicsHUD.hpp"
@@ -36,12 +38,44 @@ using namespace geode::prelude;
 
 namespace {
 
+    void toggleSuperhackMenu() {
+        auto scene = CCDirector::sharedDirector()->getRunningScene();
+        if (scene) {
+            if (auto existing = scene->getChildByID("superhack-pc-menu")) {
+                existing->removeFromParent();
+                return;
+            }
+            if (auto existingTab = scene->getChildByID("superhack-tab-menu")) {
+                existingTab->removeFromParent();
+                return;
+            }
+        }
+
+#ifdef GEODE_IS_DESKTOP
+        if (auto pcMenu = MegaHackPCMenu::create()) {
+            pcMenu->setID("superhack-pc-menu");
+            pcMenu->show();
+            return;
+        }
+#endif
+        if (auto popup = ModMenuPopup::create()) {
+            popup->setID("superhack-tab-menu");
+            popup->show();
+        }
+    }
+
+    enumKeyCodes getConfiguredKeybind() {
+        std::string k = ModState::getMenuKeybind();
+        if (k == "F1") return enumKeyCodes::KEY_F1;
+        if (k == "RightShift") return enumKeyCodes::KEY_RightShift;
+        if (k == "Insert") return enumKeyCodes::KEY_Insert;
+        return enumKeyCodes::KEY_Tab;
+    }
+
     class MenuLauncher : public CCObject {
     public:
         void onOpenMenu(CCObject*) {
-            if (auto popup = ModMenuPopup::create()) {
-                popup->show();
-            }
+            toggleSuperhackMenu();
         }
     };
 
@@ -296,6 +330,26 @@ void refreshCornerButtons() {
         }
     }
 }
+
+class $modify(CMMKeyboard, CCKeyboardDispatcher) {
+    bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double timestamp) {
+        if (isKeyDown && !isKeyRepeat) {
+            if (key == getConfiguredKeybind()) {
+                toggleSuperhackMenu();
+                return true;
+            }
+            if (key == enumKeyCodes::KEY_Escape) {
+                if (auto scene = CCDirector::sharedDirector()->getRunningScene()) {
+                    if (auto pcMenu = scene->getChildByID("superhack-pc-menu")) {
+                        pcMenu->removeFromParent();
+                        return true;
+                    }
+                }
+            }
+        }
+        return CCKeyboardDispatcher::dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, timestamp);
+    }
+};
 
 class $modify(CMMMenuLayer, MenuLayer) {
     bool init() {
@@ -626,7 +680,6 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
     }
 
     void handleButton(bool down, int button, bool isPlayer1) {
-        // Ignore accidental user inputs while ReplayBot is playing back a macro
         if (ReplayBot::getMode() == ReplayBot::Mode::Play && !ReplayBot::g_isInjecting) {
             return;
         }
@@ -648,7 +701,6 @@ class $modify(CMMGJBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
-        // Symmetric per-sub-tick syncing for frame-perfect wave spam
         ReplayBot::onPreProcessTick(this);
         if (!isHalfTick) ++g_tpsCounter;
         GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
