@@ -95,6 +95,25 @@ namespace ModState {
         Mod::get()->setSavedValue<float>("speedhack-value", std::clamp(value, 0.01f, 10.0f));
     }
 
+    // Clickbot settings
+    inline bool clickbot()           { return getBool("clickbot", false); }
+    inline bool clickbotRelease()    { return getBool("clickbot-release", true); }
+    inline bool clickbotReplayOnly() { return getBool("clickbot-replay-only", false); }
+
+    inline float getClickbotVolume() {
+        return std::clamp(Mod::get()->getSavedValue<float>("clickbot-volume", 0.85f), 0.1f, 2.0f);
+    }
+    inline void setClickbotVolume(float v) {
+        Mod::get()->setSavedValue<float>("clickbot-volume", std::clamp(v, 0.1f, 2.0f));
+    }
+
+    inline float getClickbotPitchVar() {
+        return std::clamp(Mod::get()->getSavedValue<float>("clickbot-pitch-var", 0.06f), 0.0f, 0.25f);
+    }
+    inline void setClickbotPitchVar(float v) {
+        Mod::get()->setSavedValue<float>("clickbot-pitch-var", std::clamp(v, 0.0f, 0.25f));
+    }
+
     // Player & QoL settings
     inline bool noclip()          { return getBool("noclip"); }
     inline bool safeMode()        { return getBool("safe-mode"); }
@@ -392,6 +411,7 @@ namespace ModState {
         setCustomButtonPos(getCornerPosition(Corner::TopRight, 14.f, 10.f));
         Mod::get()->setSettingValue<bool>("show-in-main-menu", true);
         Mod::get()->setSettingValue<bool>("show-in-pause-menu", true);
+        Mod::get()->setSettingValue<bool>("show-in-end-level", true);
         Mod::get()->setSettingValue<bool>("show-in-editor-pause", true);
         Mod::get()->setSettingValue<bool>("show-in-level-info", true);
         Mod::get()->setSettingValue<bool>("show-in-level-select", true);
@@ -412,6 +432,9 @@ namespace ModState {
             setBool("no-reverse-portal", false); setBool("force-ghost", false); setBool("force-trail", false);
             setBool("no-ship-fire", false); setBool("no-robot-fire", false); setBool("no-dash-fire", false);
             setBool("no-spider-dash", false); setBool("no-static-camera", false); setBool("instant-mirror", false);
+        } else if (tabIdx == 1) { // Replay / Clickbot
+            setBool("clickbot", false); setBool("clickbot-release", true); setBool("clickbot-replay-only", false);
+            setClickbotVolume(0.85f); setClickbotPitchVar(0.06f);
         } else if (tabIdx == 2) { // Editor
             setBool("verify-hack", false); setBool("copy-hack", false); setBool("slider-limit-bypass", false);
             setBool("custom-object-limit", false); setBool("free-scroll", false); setBool("show-triggers", false);
@@ -447,10 +470,12 @@ namespace ModState {
     inline bool exportSettings() {
         auto path = Mod::get()->getSaveDir() / "superhack_settings.txt";
         auto text = fmt::format(
-            "uiMode={}\naccent={}\nopacity={}\nbtnScale={:.2f}\nfreeMove={}\ncorner={}\nspeed={:.2f}\nwaveThick={:.2f}\ntrailOp={}\nfxSpeed={:.2f}\ndeathCol={}\n",
+            "uiMode={}\naccent={}\nopacity={}\nbtnScale={:.2f}\nfreeMove={}\ncorner={}\nspeed={:.2f}\nwaveThick={:.2f}\ntrailOp={}\nfxSpeed={:.2f}\ndeathCol={}\nclickbot={}\nclickRel={}\nclickReplay={}\nclickVol={:.2f}\nclickPitch={:.2f}\n",
             static_cast<int>(getUIMode()), getAccentIndex(), getOpacityPercent(), getButtonScale(),
             freeMoveButton() ? 1 : 0, static_cast<int>(getButtonCorner()), getSpeedMultiplier(),
-            getWaveThickness(), getTrailOpacity(), getIconEffectSpeed(), getDeathColorIndex()
+            getWaveThickness(), getTrailOpacity(), getIconEffectSpeed(), getDeathColorIndex(),
+            clickbot() ? 1 : 0, clickbotRelease() ? 1 : 0, clickbotReplayOnly() ? 1 : 0,
+            getClickbotVolume(), getClickbotPitchVar()
         );
         return static_cast<bool>(utils::file::writeString(path, text));
     }
@@ -478,6 +503,11 @@ namespace ModState {
         if (auto v = readVal("trailOp"); !v.empty()) setTrailOpacity(std::atoi(v.c_str()));
         if (auto v = readVal("fxSpeed"); !v.empty()) setIconEffectSpeed(static_cast<float>(std::atof(v.c_str())));
         if (auto v = readVal("deathCol"); !v.empty()) setDeathColorIndex(std::atoi(v.c_str()));
+        if (auto v = readVal("clickbot"); !v.empty()) setBool("clickbot", std::atoi(v.c_str()) != 0);
+        if (auto v = readVal("clickRel"); !v.empty()) setBool("clickbot-release", std::atoi(v.c_str()) != 0);
+        if (auto v = readVal("clickReplay"); !v.empty()) setBool("clickbot-replay-only", std::atoi(v.c_str()) != 0);
+        if (auto v = readVal("clickVol"); !v.empty()) setClickbotVolume(static_cast<float>(std::atof(v.c_str())));
+        if (auto v = readVal("clickPitch"); !v.empty()) setClickbotPitchVar(static_cast<float>(std::atof(v.c_str())));
         return true;
     }
 }
